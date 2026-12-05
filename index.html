@@ -4331,6 +4331,7 @@ LV.bindDevice = async sid => { if (!confirm(`替 ${stu(sid).name}（${sid}）產
   catch (e) { flash(e.message, 'err'); render(); } };
 LV.saveRule = f => liveDo(() => rpc('campus_set_rule', { p_effective_from: f.from, p_hourly_rate: +f.rate, p_weekly_hours: +f.week, p_monthly_hours: +f.month, p_allowed_job_types: String(f.types || '').split(/[,，、]/).map(x => x.trim()).filter(Boolean), p_forbid_overlap: f.overlap === '1' }), '已新增工讀規則');
 LV.saveNetworks = f => liveDo(() => rpc('campus_set_clock_networks', { p_unit: +f.unit, p_networks: String(f.nets || '').split(/[\s,，]+/).map(x => x.trim()).filter(Boolean) }), '已更新打卡網段');
+LV.linkAuth = f => liveDo(() => rpc('campus_student_auth_link', { p_student_id: f.sid.trim(), p_user: f.uid.trim().toLowerCase() }), '已綁定學號 ' + f.sid.trim() + ' 的登入帳號');
 LV.saveStudent = f => liveDo(() => rpc('campus_save_student', { p_student_id: f.sid.trim(), p_name: f.name.trim(), p_phone: (f.phone || '').trim() || null, p_department: f.dept.trim(), p_enrollment_status: f.enr }), '已儲存學生資料');
 LV.saveUnit = f => liveDo(() => rpc('campus_save_unit', { p_unit: f.id ? +f.id : null, p_name: f.name.trim(), p_supervisor: f.sup.trim() }), '已儲存單位資料');
 
@@ -4480,7 +4481,7 @@ function liveSettingsView() {
     <label>工讀類型（逗號分隔）<input name="types" placeholder="工讀助學金, 臨時工" size="18"></label><label>禁止重疊聘任<select name="overlap"><option value="1">是</option><option value="0">否</option></select></label><button>新增規則</button></form>`);
   h += panel('QR 打卡校內網段', `<p class="muted" style="margin-top:-6px">輸入校方核准的對外 IPv4／IPv6 網段（CIDR，例如 120.107.0.0/16），多個用空白或逗號分隔。資料庫打卡時會比對學生手機的來源 IP。</p>
     <form class="row" onsubmit="return A.saveNetworks(event)"><label>單位<select name="unit">${db.units.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label><label>網段<input name="nets" size="32" placeholder="120.107.0.0/16"></label><button>儲存網段</button></form>`);
-  h += `<div class="split even">` + panel('新增／修改學生主檔', `<form class="stack" onsubmit="return A.saveStudent(event)"><label>學號<input name="sid" required></label><label>姓名<input name="name" required></label><label>系所<input name="dept" required></label><label>手機（選填）<input name="phone"></label><label>學籍狀態<select name="enr"><option>在學</option><option>休學</option><option>畢業</option></select></label><button>儲存學生</button></form><p class="muted">學生登入帳號（學號＋密碼）需由資料庫組員用建帳工具建立。</p>`)
+  h += `<div class="split even">` + panel('新增／修改學生主檔', `<form class="stack" onsubmit="return A.saveStudent(event)"><label>學號<input name="sid" required></label><label>姓名<input name="name" required></label><label>系所<input name="dept" required></label><label>手機（選填）<input name="phone"></label><label>學籍狀態<select name="enr"><option>在學</option><option>休學</option><option>畢業</option></select></label><button>儲存學生</button></form><p class="muted">學生登入帳號（學號＋密碼）需由資料庫組員用建帳工具建立。</p><h3 style="margin-top:22px;font-size:16px">綁定學生登入帳號</h3><form class="stack" onsubmit="return A.linkAuth(event)"><label>學號<input name="sid" required list="stuList" placeholder="例如 9904311846"></label><datalist id="stuList">${db.students.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</datalist><label>Auth 使用者 UUID<input name="uid" required pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" placeholder="Supabase → Authentication → Users 的 User UID"></label><button>綁定帳號</button></form><p class="muted">Auth 帳號由資料庫組員建立；綁定後學生即可用學號＋密碼登入。</p>`)
     + panel('新增／修改用人單位', `<form class="stack" onsubmit="return A.saveUnit(event)"><label>單位（修改時選擇）<select name="id"><option value="">＋ 新增單位</option>${db.units.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label><label>單位名稱<input name="name" required></label><label>主管<input name="sup" required></label><button>儲存單位</button></form>`) + `</div>`;
   return h;
 }
@@ -4504,7 +4505,7 @@ function wireLive() {
   W('unlock', () => { flash('請在清冊中對單筆按「退回」', 'warn'); render(); });
   W('reset', () => liveRefresh('已重新載入資料庫資料'));
   A.openJob = e => { LV.openJob(fd(e)); return false; }; A.saveRule = e => { LV.saveRule(fd(e)); return false; }; A.saveNetworks = e => { LV.saveNetworks(fd(e)); return false; };
-  A.saveStudent = e => { LV.saveStudent(fd(e)); return false; }; A.saveUnit = e => { LV.saveUnit(fd(e)); return false; };
+  A.saveStudent = e => { LV.saveStudent(fd(e)); return false; }; A.linkAuth = e => { LV.linkAuth(fd(e)); return false; }; A.saveUnit = e => { LV.saveUnit(fd(e)); return false; };
   A.setMode = m => { try { localStorage.setItem(MODE_KEY, m); localStorage.removeItem('ws_session'); localStorage.removeItem('ws_live_session'); } catch (e) { } location.reload(); };
 }
 wireLive();
