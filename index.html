@@ -3908,6 +3908,7 @@ function viewAdmin() {
   const today = ymd(new Date());
   const ym = today.slice(0, 7), pend = db.apps.filter(a => a.status === '待審');
   const active = db.appts.filter(a => a.status === '聘任中'), an = anomalies();
+  if (LIVE) L.diag = `資料庫共讀到 ${L.rawAppts || 0} 筆聘任／職缺，其中有學生的 ${db.appts.length} 筆；狀態：${[...new Set(db.appts.map(a => a.rawStatus))].join('、') || '無'}`;
   const pendAtt = db.att.filter(t => t.approval === '待核章' && t.out).length;
   const monShifts = db.shifts.filter(x => x.status === '正常' && x.date.slice(0, 7) === ym);
   const monPay = Object.values(db.payroll).filter(p => p.ym === ym);
@@ -3967,7 +3968,7 @@ function viewAdmin() {
   if (S.tab === 'staff') {
     h += panel('聘任中名單', `<table><tr><th>學生</th><th>單位</th><th>類型</th><th>聘期</th><th>時薪</th><th>裝置</th><th></th></tr>${active.map(a => { const st = stu(a.sid);
       return `<tr><td>${person(a.sid)}</td><td>${esc(unitOf(a.unit).name)}<br><small class="muted">${esc(a.title)}</small></td><td>${tag(a.type)}</td><td><small>${a.from}<br>~ ${a.to}</small></td><td>${a.wage}</td><td>${st.device ? tag('已綁定', 'ok') : tag('未綁定')}</td>
-      <td class="act">${LIVE ? `<button class="ghost" onclick="A.resetDev('${st.id}')">產生打卡綁定碼</button>` : `<button class="ghost" onclick="A.resetDev('${st.id}')">解除綁定</button><button class="bad" onclick="A.endAppt(${a.id})">結束聘任</button>`}</td></tr>`; }).join('')}</table>`, `<span class="muted">${active.length} 人</span>`);
+      <td class="act">${LIVE ? `<button class="ghost" onclick="A.resetDev('${st.id}')">產生打卡綁定碼</button>` : `<button class="ghost" onclick="A.resetDev('${st.id}')">解除綁定</button><button class="bad" onclick="A.endAppt(${a.id})">結束聘任</button>`}</td></tr>`; }).join('')}</table>${LIVE && !active.length ? `<p class="muted">${esc(L.diag || '')}</p>` : ''}`, `<span class="muted">${active.length} 人</span>`);
   }
   if (S.tab === 'units') {
     h += panel('各單位學期工讀時數配額', `<table><tr><th>單位</th><th>主管</th><th>工讀生</th><th style="width:34%">使用狀況</th><th>配額</th></tr>${db.units.map(u => { const v = unitHours(u.id);
@@ -4167,6 +4168,7 @@ const APP_STATUS = { '待審核': '待審', '已錄取': '錄取', '未錄取': 
 const ATT_STATUS = { '待核章': '待核章', '已核章': '已核章', '退件': '退回', '作廢': '作廢' };
 function ruleFor(date) { return [...L.rules].filter(r => r.effective_from <= date).sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0] || null; }
 
+const ENDED_APPT = /結束|終止|解聘|取消|撤|招募/;
 async function liveLoad() {
   L.loading = true; L.missing = new Set();
   const role = L.profile.role;
@@ -4174,7 +4176,7 @@ async function liveLoad() {
   const [students, units, appts, apps, classes, labels, shifts, att, salary, rules, profiles, swaps, exceptions] = await Promise.all([
     sel('student', 'select=student_id,name,department,enrollment_status&order=student_id'),
     sel('work_unit', 'select=unit_id,name,supervisor&order=unit_id'),
-    sel('appointment', 'select=appointment_id,student_id,unit_id,job_type,job_name,status,start_date,end_date&order=appointment_id'),
+    sel('appointment', 'select=appointment_id,student_id,unit_id,job_type,job_name,status,start_date,end_date&order=appointment_id').then(r => (L.rawAppts = r.length, r)),
     sel('application', 'select=student_id,appointment_id,apply_date,review_status,review_date'),
     sel('class_schedule', 'select=id,student_id,weekday,start_time,end_time,valid_from,valid_to&order=weekday.asc,start_time.asc'),
     sel('class_label', 'select=class_id,course_name,room', optional),
@@ -4210,7 +4212,7 @@ async function liveLoad() {
     units: units.map(u => { const q = quotas.find(x => +x.unit_id === +u.unit_id); return { id: +u.unit_id, name: u.name, supervisor: u.supervisor || '', login: '', quota: q ? +q.quota_hours : 0, used: q ? +q.used_hours : null, term: q ? [q.term_start, q.term_end] : null }; }),
     students: students.map(s => { const p = prof(s.student_id); return { id: s.student_id, name: s.name || s.student_id, dept: s.department || '', enr: s.enrollment_status || '在學', priority: p && p.priority_tag || null, device: null }; }),
     courses: classes.map(c => ({ id: +c.id, sid: c.student_id, wd: +c.weekday, st: hm5(c.start_time), en: hm5(c.end_time), name: lbl[c.id] && lbl[c.id].course_name || '', room: lbl[c.id] && lbl[c.id].room || '', from: c.valid_from, to: c.valid_to })),
-    appts: appts.filter(a => a.student_id).map(a => ({ id: +a.appointment_id, sid: a.student_id, unit: +a.unit_id, type: a.job_type || '', title: a.job_name || '', status: a.status, from: a.start_date, to: a.end_date, wage: rule ? +rule.hourly_rate : 0 })),
+    appts: appts.filter(a => a.student_id).map(a => ({ id: +a.appointment_id, sid: a.student_id, unit: +a.unit_id, type: a.job_type || '', title: a.job_name || '', status: ENDED_APPT.test(a.status || '') ? '已結束' : '聘任中', rawStatus: a.status, from: a.start_date, to: a.end_date, wage: rule ? +rule.hourly_rate : 0 })),
     shifts: shifts.map(x => ({ id: +x.shift_id, appt: +x.appointment_id, date: x.shift_date, st: hm5(x.start_time), en: hm5(x.end_time), status: x.status, reason: x.leave_reason || '' })),
     att: [], payroll: {}, swaps: [], apps: [],
   };
