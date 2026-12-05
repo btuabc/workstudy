@@ -4084,7 +4084,7 @@ const SB = {
   url: 'https://pphpjbpthrmlgzenvyxx.supabase.co',
   key: 'sb_publishable_Zcium11al9zmhaOcRKkMng_L-3pUvA9',   // Publishable Key 可以公開；權限由 RLS 控管
   fn: 'https://pphpjbpthrmlgzenvyxx.supabase.co/functions/v1',
-  clockUrl: '',   // 若組員提供打卡代理網址（例如學校主機的 clock.php），填在這裡；空白＝直接呼叫 clock
+  clockUrl: 'https://campus-clock-proxy.chenjingyichen324.workers.dev/api/clock',   // 若組員提供打卡代理網址（例如學校主機的 clock.php），填在這裡；空白＝直接呼叫 clock
 };
 const MODE_KEY = 'ws_mode';
 let LIVE = false;
@@ -4378,9 +4378,11 @@ async function liveScan(u, qrToken) {
   try {
     await refreshIfNeeded();
     const r = await fetch(SB.clockUrl || `${SB.fn}/clock`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SB.key, Authorization: 'Bearer ' + L.session.access_token },
-      body: JSON.stringify({ shift_id: sh.id, direction, qr_token: qrToken, device_token: dev }) });
+      body: JSON.stringify({ shift_id: sh.id, direction, qr_token: qrToken, device_token: dev }) })
+      .catch(() => { throw new Error('連不到打卡代理（可能是代理尚未允許 ' + location.origin + ' 的跨網域請求）'); });
     const d = await r.json().catch(() => ({}));
     if (r.status === 404) throw new Error('打卡服務（clock）尚未部署，請洽資料庫組員');
+    if (r.status === 403 && SB.clockUrl) throw new Error(d.error || '打卡代理拒絕這次打卡（403），可能是網路來源不在校園網段');
     if (r.status === 403 && !SB.clockUrl) throw new Error('打卡服務要求經過簽章代理（' + (d.error || '403') + '），請洽資料庫組員開放網頁直接打卡');
     if (!r.ok) throw new Error(d.error || '打卡失敗');
     await liveLoad();
