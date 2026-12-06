@@ -4655,9 +4655,17 @@ const devTag = sid => { if (!L.devKnown) return boundLog()[sid] ? tag('已發碼
 
 // ---- B2 證明文件：上傳到 Storage（application-proofs/{學號}/{UUID}-{檔名}） ----
 const PROOF_BUCKET = 'application-proofs', PROOF_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
-const proofName = k => { const m = String(k).match(/^[^/]+\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}-(.+)$/i); return m ? m[2] : String(k); };
+// Storage 的物件鍵只接受英數等安全字元，所以中文或含空白的檔名以 u_<base64url>.副檔名 保存，顯示時再還原
+const b64u = str => btoa(String.fromCharCode(...new TextEncoder().encode(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = t => { try { const b = atob(t.replace(/-/g, '+').replace(/_/g, '/')); return new TextDecoder().decode(Uint8Array.from(b, c => c.charCodeAt(0))); } catch (e) { return t; } };
+const proofName = k => { const m = String(k).match(/^[^/]+\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}-(.+)$/i); if (!m) return String(k);
+  const e = m[2].match(/^u_([A-Za-z0-9_-]+)(\.[A-Za-z0-9]{1,8})?$/); return e ? unb64u(e[1]) + (e[2] || '') : m[2]; };
 const isProofKey = (k, sid) => String(k).startsWith(sid + '/') && proofName(k) !== String(k);
-const safeBase = n => (String(n).split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f:]/g, '').trim() || 'file').slice(-180);
+const safeBase = n => { const base = String(n).split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f:]/g, '').trim() || 'file';
+  if (/^[A-Za-z0-9._-]{1,150}$/.test(base) && !/^\.+$/.test(base)) return base;
+  const ext = (base.match(/\.([A-Za-z0-9]{1,8})$/) || [])[1], stem = ext ? base.slice(0, -(ext.length + 1)) : base;
+  let cut = [...stem]; while (cut.length > 1 && b64u(cut.join('')).length > 140) cut = cut.slice(0, -1);
+  return 'u_' + b64u(cut.join('') || 'file') + (ext ? '.' + ext.toLowerCase() : ''); };
 const uuid4 = () => (crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)));
 async function uploadProof(file, sid) {
   if (!PROOF_TYPES.includes(file.type)) throw new Error(`「${file.name}」格式不支援，只能上傳 PDF、JPG 或 PNG`);
