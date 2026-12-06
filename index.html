@@ -4000,8 +4000,9 @@ function viewAdmin() {
     const bySid = [...new Set(active.map(a => a.sid))].map(sid => ({ sid, jobs: active.filter(a => a.sid === sid).sort((x, y) => String(y.from).localeCompare(String(x.from))) }));
     const devCell = st => LIVE ? (boundLog()[st.id] ? `<span title="在這台電腦產生綁定碼的日期；實際綁定以學生打卡結果為準">${tag('已發碼 ' + boundLog()[st.id].slice(5), 'ok')}</span>` : '<small class="muted" title="綁定資料存在資料庫的保護區，網頁無法讀取">—</small>') : st.device ? tag('已綁定', 'ok') : tag('未綁定');
     h += panel('聘任中名單', `<table><tr><th>學生</th><th>聘任工作</th><th>裝置</th><th></th></tr>${bySid.map(({ sid, jobs }) => { const st = stu(sid);
-      return `<tr><td style="vertical-align:top">${person(sid)}</td><td>${jobs.map(a => `<div style="padding:4px 0">${esc(unitOf(a.unit).name)}・${esc(a.title)} ${tag(a.type)}<br><small class="muted">${a.from} ~ ${a.to}・時薪 ${a.wage}</small>${LIVE ? '' : ` <button class="bad" style="padding:2px 10px;font-size:12px" onclick="A.endAppt(${a.id})">結束聘任</button>`}</div>`).join('')}</td><td style="vertical-align:top">${devCell(st)}</td>
+      return `<tr><td style="vertical-align:top">${person(sid)}${st.phone ? `<small class="muted" style="display:block;margin:4px 0 0 52px">📱 ${esc(st.phone)}</small>` : ''}</td><td>${jobs.map(a => `<div style="padding:4px 0">${esc(unitOf(a.unit).name)}・${esc(a.title)} ${tag(a.type)}<br><small class="muted">${a.from} ~ ${a.to}・時薪 ${a.wage}</small>${LIVE ? '' : ` <button class="bad" style="padding:2px 10px;font-size:12px" onclick="A.endAppt(${a.id})">結束聘任</button>`}</div>`).join('')}</td><td style="vertical-align:top">${devCell(st)}</td>
       <td class="act" style="vertical-align:top">${LIVE ? `<button class="ghost" onclick="A.resetDev('${st.id}')">產生打卡綁定碼</button>` : `<button class="ghost" onclick="A.resetDev('${st.id}')">解除綁定</button>`}</td></tr>`; }).join('')}</table>${LIVE && !active.length ? `<p class="muted">${esc(L.diag || '')}</p>` : ''}`, `<span class="muted">${bySid.length} 人・${active.length} 份聘任</span>`);
+    if (LIVE) h += importPanel();
   }
   if (S.tab === 'units') {
     h += panel('各單位學期工讀時數配額', `<table><tr><th>單位</th><th>主管</th><th>工讀生</th><th style="width:34%">使用狀況</th><th>配額</th></tr>${db.units.map(u => { const v = unitHours(u.id);
@@ -4224,6 +4225,8 @@ async function liveLoad() {
     sel('shift_swap', 'select=*&order=swap_id.desc', optional),
     sel('campus_attendance_exceptions', 'select=appointment_id,shift_id,shift_date,attendance_id,exception_type', optional),
   ]);
+  const phoneRows = role === 'admin' ? await sel('student', 'select=student_id,phone', optional).catch(() => []) : [];
+  const phoneOf = Object.fromEntries((phoneRows || []).map(r => [r.student_id, r.phone || '']));
   const quotas = role === 'student' ? [] : (await rpcOptional('campus_quota_usage', { p_unit: role === 'unit' ? L.profile.unit_id : null }, 'work_unit_quota')) || [];
   const market = role === 'student' && !L.missing.has('shift_swap') ? ((await rpcOptional('campus_swap_market', {}, 'shift_swap')) || []) : [];
   L.rules = rules; L.profiles = profiles; L.exceptions = exceptions; L.market = market; L.quotas = quotas;
@@ -4246,7 +4249,7 @@ async function liveLoad() {
       allowed_ip_prefix: { value: '', note: '校內網段由資料庫的 clock_networks 控管' },
     },
     units: units.map(u => { const q = quotas.find(x => +x.unit_id === +u.unit_id); return { id: +u.unit_id, name: u.name, supervisor: u.supervisor || '', login: '', quota: q ? +q.quota_hours : 0, used: q ? +q.used_hours : null, term: q ? [q.term_start, q.term_end] : null }; }),
-    students: students.map(s => { const p = prof(s.student_id); return { id: s.student_id, name: s.name || s.student_id, dept: s.department || '', enr: s.enrollment_status || '在學', priority: p && p.priority_tag || null, device: null }; }),
+    students: students.map(s => { const p = prof(s.student_id); return { id: s.student_id, name: s.name || s.student_id, dept: s.department || '', phone: phoneOf[s.student_id] || '', enr: s.enrollment_status || '在學', priority: p && p.priority_tag || null, device: null }; }),
     courses: classes.map(c => ({ id: +c.id, sid: c.student_id, wd: +c.weekday, st: hm5(c.start_time), en: hm5(c.end_time), name: lbl[c.id] && lbl[c.id].course_name || '', room: lbl[c.id] && lbl[c.id].room || '', from: c.valid_from, to: c.valid_to })),
     appts: appts.filter(a => a.student_id).map(a => ({ id: +a.appointment_id, sid: a.student_id, unit: +a.unit_id, type: a.job_type || '', title: a.job_name || '', status: ENDED_APPT.test(a.status || '') ? '已結束' : '聘任中', rawStatus: a.status, from: a.start_date, to: a.end_date, wage: rule ? +rule.hourly_rate : 0 })),
     shifts: shifts.map(x => ({ id: +x.shift_id, appt: +x.appointment_id, date: x.shift_date, st: hm5(x.start_time), en: hm5(x.end_time), status: x.status, reason: x.leave_reason || '' })),
@@ -4522,7 +4525,7 @@ function liveSettingsView() {
     <label>工讀類型（逗號分隔）<input name="types" placeholder="工讀助學金, 臨時工" size="18"></label><label>禁止重疊聘任<select name="overlap"><option value="1">是</option><option value="0">否</option></select></label><button>新增規則</button></form>`);
   h += panel('QR 打卡校內網段', `<p class="muted" style="margin-top:-6px">輸入校方核准的對外 IPv4／IPv6 網段（CIDR，例如 120.107.0.0/16），多個用空白或逗號分隔。資料庫打卡時會比對學生手機的來源 IP。</p>
     <form class="row" onsubmit="return A.saveNetworks(event)"><label>單位<select name="unit">${db.units.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label><label>網段<input name="nets" size="32" placeholder="120.107.0.0/16"></label><button>儲存網段</button></form>`);
-  h += `<div class="split even">` + panel('新增／修改學生主檔', `<form class="stack" onsubmit="return A.saveStudent(event)"><label>學號<input name="sid" required></label><label>姓名<input name="name" required></label><label>系所<input name="dept" required></label><label>手機（選填）<input name="phone"></label><label>學籍狀態<select name="enr"><option>在學</option><option>休學</option><option>畢業</option></select></label><button>儲存學生</button></form><p class="muted">學生登入帳號（學號＋密碼）由系統管理者建立。</p><h3 style="margin-top:22px;font-size:16px">綁定學生登入帳號</h3><form class="stack" onsubmit="return A.linkAuth(event)"><label>學號<input name="sid" required list="stuList" placeholder="例如 9904311846"></label><datalist id="stuList">${db.students.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</datalist><label>使用者 UID<input name="uid" required pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" placeholder="系統管理者提供的使用者 UID"></label><button>綁定帳號</button></form><p class="muted">綁定後學生即可用學號＋密碼登入。</p>`)
+  h += `<div class="split even">` + panel('新增／修改學生主檔', `<form class="stack" onsubmit="return A.saveStudent(event)"><label>學號<input name="sid" required list="stuList" oninput="A.fillStu(this)" placeholder="輸入已存在的學號會自動帶入資料"></label><label>姓名<input name="name" required></label><label>系所<input name="dept" required></label><label>手機（選填）<input name="phone"></label><label>學籍狀態<select name="enr"><option>在學</option><option>休學</option><option>畢業</option></select></label><button>儲存學生</button></form><p class="muted">學生登入帳號（學號＋密碼）由系統管理者建立。</p><h3 style="margin-top:22px;font-size:16px">綁定學生登入帳號</h3><form class="stack" onsubmit="return A.linkAuth(event)"><label>學號<input name="sid" required list="stuList" placeholder="例如 9904311846"></label><datalist id="stuList">${db.students.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</datalist><label>使用者 UID<input name="uid" required pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" placeholder="系統管理者提供的使用者 UID"></label><button>綁定帳號</button></form><p class="muted">綁定後學生即可用學號＋密碼登入。</p>`)
     + panel('新增／修改用人單位', `<form class="stack" onsubmit="return A.saveUnit(event)"><label>單位（修改時選擇）<select name="id"><option value="">＋ 新增單位</option>${db.units.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label><label>單位名稱<input name="name" required></label><label>主管<input name="sup" required></label><button>儲存單位</button></form>`) + `</div>`;
   return h;
 }
@@ -4550,6 +4553,87 @@ function wireLive() {
   A.setMode = m => { try { localStorage.setItem(MODE_KEY, m); localStorage.removeItem('ws_session'); localStorage.removeItem('ws_live_session'); } catch (e) { } location.reload(); };
 }
 wireLive();
+
+// ============ Excel / CSV 匯入（學務處：學生主檔、聘任資料） ============
+const IMPORT_DEF = {
+  student: { name: '學生主檔', cols: ['學號', '姓名', '系所', '手機', '學籍狀態'], sample: ['9904311999', '王小明', '資訊管理學系', '0912345678', '在學'] },
+  appt: { name: '聘任資料', cols: ['學號', '單位', '工讀類型', '職缺名稱', '聘期起', '聘期迄'], sample: ['9904311999', '圖書館', '工讀助學金', '流通櫃台工讀', '2027-02-01', '2027-06-30'] },
+};
+async function unzipEntry(buf, want) { // 讀 xlsx（zip）裡的指定檔案；支援無壓縮與 deflate
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), dec = new TextDecoder();
+  let eocd = -1; for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 70000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('不是有效的 Excel 檔');
+  const n = dv.getUint16(eocd + 10, true); let p = dv.getUint32(eocd + 16, true); const out = {};
+  for (let k = 0; k < n; k++) {
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const name = dec.decode(u8.subarray(p + 46, p + 46 + nl)); p += 46 + nl + el + cl;
+    if (!want(name)) continue;
+    const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true), raw = u8.subarray(start, start + csize);
+    if (method === 0) out[name] = dec.decode(raw);
+    else if (method === 8) out[name] = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    else throw new Error('不支援的 Excel 壓縮格式');
+  }
+  return out;
+}
+const excelDate = v => { const t = String(v ?? '').trim(); if (/^\d{5}(\.\d+)?$/.test(t)) return new Date(Date.UTC(1899, 11, 30) + Math.floor(+t) * 864e5).toISOString().slice(0, 10); return t.replace(/\//g, '-').replace(/^(\d{4})-(\d)-/, '$1-0$2-').replace(/-(\d)$/, '-0$1'); };
+async function readSheet(file) {
+  if (/\.csv$/i.test(file.name)) {
+    const text = (await file.text()).replace(/^﻿/, '');
+    return text.split(/\r?\n/).filter(l => l.trim()).map(l => { const r = []; let cur = '', q = false; for (let i = 0; i < l.length; i++) { const c = l[i]; if (q) { if (c === '"' && l[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; } else if (c === '"') q = true; else if (c === ',') { r.push(cur); cur = ''; } else cur += c; } r.push(cur); return r.map(x => x.trim()); });
+  }
+  const files = await unzipEntry(await file.arrayBuffer(), n => n === 'xl/sharedStrings.xml' || /^xl\/worksheets\/sheet\d+\.xml$/.test(n));
+  const sheetName = Object.keys(files).filter(n => n.startsWith('xl/worksheets/')).sort()[0];
+  if (!sheetName) throw new Error('檔案裡找不到工作表');
+  const xml = s => new DOMParser().parseFromString(s, 'application/xml');
+  const shared = files['xl/sharedStrings.xml'] ? [...xml(files['xl/sharedStrings.xml']).getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
+  const colIdx = ref => { const m = ref.match(/^[A-Z]+/)[0]; let n = 0; for (const ch of m) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+  return [...xml(files[sheetName]).getElementsByTagName('row')].map(row => { const r = []; for (const c of row.getElementsByTagName('c')) { const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
+    r[colIdx(c.getAttribute('r'))] = (t === 's' ? shared[+v?.textContent] : t === 'inlineStr' ? [...c.getElementsByTagName('t')].map(x => x.textContent).join('') : v?.textContent) ?? ''; }
+    return [...r].map(x => String(x ?? '').trim()); }).filter(r => r.some(Boolean));
+}
+function validateImport(type, rows) {
+  const def = IMPORT_DEF[type], h = rows.findIndex(r => r.includes('學號'));
+  if (h < 0) throw new Error('找不到「學號」欄位，請使用下載的範本');
+  const idx = def.cols.map(c => rows[h].indexOf(c)), miss = def.cols.filter((c, i) => idx[i] < 0 && c !== '手機');
+  if (miss.length) throw new Error('缺少欄位：' + miss.join('、'));
+  const unitByName = n => db.units.find(u => u.name === n || String(u.id) === n);
+  return rows.slice(h + 1).filter(r => r.filter(Boolean).length > 1 && r.join('|') !== def.sample.join('|')).map(r => { const o = {}; def.cols.forEach((c, i) => o[c] = idx[i] >= 0 ? (r[idx[i]] || '') : ''); const err = [];
+    if (!/^[A-Za-z0-9]{4,20}$/.test(o['學號'])) err.push('學號格式不正確');
+    if (type === 'student') { if (!o['姓名']) err.push('缺姓名'); if (!o['系所']) err.push('缺系所'); o['學籍狀態'] = o['學籍狀態'] || '在學'; if (!['在學', '休學', '畢業'].includes(o['學籍狀態'])) err.push('學籍狀態需為 在學／休學／畢業'); }
+    else { const u = unitByName(o['單位']); if (!u) err.push('找不到單位「' + o['單位'] + '」'); else o.unitId = u.id;
+      o['聘期起'] = excelDate(o['聘期起']); o['聘期迄'] = excelDate(o['聘期迄']);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(o['聘期起']) || !/^\d{4}-\d{2}-\d{2}$/.test(o['聘期迄'])) err.push('日期請用 2027-02-01 格式'); else if (o['聘期起'] > o['聘期迄']) err.push('聘期起晚於聘期迄');
+      if (!o['工讀類型']) err.push('缺工讀類型'); if (!o['職缺名稱']) err.push('缺職缺名稱'); }
+    return { o, err }; });
+}
+A.impType = t => { S.imp = { type: t }; render(); };
+A.impTemplate = () => { const d = IMPORT_DEF[S.imp?.type || 'student']; const blob = makeXlsx(d.name, `${d.name}匯入範本（第 2 列為欄位名稱，請從第 3 列開始填寫，範例列可刪除）`, [d.cols, d.sample]);
+  const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = `${d.name}匯入範本.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+A.impFile = async input => { const f = input.files[0]; if (!f) return; const type = S.imp?.type || 'student';
+  try { S.imp = { type, file: f.name, rows: validateImport(type, await readSheet(f)) }; if (!S.imp.rows.length) flash('檔案裡沒有資料列', 'warn'); }
+  catch (e) { S.imp = { type }; flash('讀取失敗：' + e.message, 'err'); } render(); };
+A.impRun = async () => { const im = S.imp; if (!im || !im.rows) return; const ok = im.rows.filter(r => !r.err.length); if (!ok.length) return;
+  if (!confirm(`確定匯入 ${ok.length} 筆${IMPORT_DEF[im.type].name}？${im.rows.length - ok.length ? `（${im.rows.length - ok.length} 筆有錯誤，將略過）` : ''}`)) return;
+  im.busy = true; render(); let done = 0; const fails = [];
+  try {
+    if (im.type === 'student') { for (const { o } of ok) { try { await rpc('campus_save_student', { p_student_id: o['學號'], p_name: o['姓名'], p_phone: o['手機'] || null, p_department: o['系所'], p_enrollment_status: o['學籍狀態'] }); done++; } catch (e) { fails.push(o['學號'] + '：' + e.message); } } }
+    else { await rpc('campus_import_appointments', { p_records: ok.map(({ o }) => ({ source_system: 'excel', source_key: `${o['學號']}-${o.unitId}-${o['聘期起']}`, student_id: o['學號'], unit_id: o.unitId, job_type: o['工讀類型'], job_name: o['職缺名稱'], start_date: o['聘期起'], end_date: o['聘期迄'] })) }); done = ok.length; }
+  } catch (e) { fails.push(e.message); }
+  S.imp = { type: im.type }; await liveLoad().catch(() => { });
+  if (done) flash(`已匯入 ${done} 筆${IMPORT_DEF[im.type].name}`, 'ok'); if (fails.length) flash('部分失敗：' + fails.slice(0, 5).join('；') + (fails.length > 5 ? ` 等 ${fails.length} 筆` : ''), 'err'); render(); };
+function importPanel() {
+  const im = S.imp || { type: 'student' }, def = IMPORT_DEF[im.type];
+  let body = `<div class="toolbar"><select onchange="A.impType(this.value)">${Object.entries(IMPORT_DEF).map(([k, d]) => `<option value="${k}" ${k === im.type ? 'selected' : ''}>${d.name}</option>`).join('')}</select>
+    <button class="ghost" onclick="A.impTemplate()">下載範本</button><label class="ghost" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line,#d7dbe6);border-radius:999px;padding:8px 16px;font-weight:600">選擇 Excel／CSV 檔<input type="file" accept=".xlsx,.csv" style="display:none" onchange="A.impFile(this)"></label></div>
+    <p class="muted">欄位：${def.cols.join('、')}${im.type === 'appt' ? '。單位請填系統裡的單位名稱；時薪依規則參數自動帶入。' : '。學生的登入帳號仍需另外建立並綁定。'}</p>`;
+  if (im.rows) { const bad = im.rows.filter(r => r.err.length).length;
+    body += `<p><b>${esc(im.file)}</b>：共 ${im.rows.length} 筆，${im.rows.length - bad} 筆可匯入${bad ? `，<span style="color:#c0392b">${bad} 筆有錯誤</span>` : ''}</p>
+      <div style="max-height:320px;overflow:auto"><table><tr>${def.cols.map(c => `<th>${c}</th>`).join('')}<th>檢查</th></tr>${im.rows.map(({ o, err }) => `<tr>${def.cols.map(c => `<td>${esc(o[c])}</td>`).join('')}<td>${err.length ? `<span style="color:#c0392b">${esc(err.join('、'))}</span>` : tag('可匯入', 'ok')}</td></tr>`).join('')}</table></div>
+      <div class="toolbar" style="margin-top:12px"><button onclick="A.impRun()" ${im.busy || bad === im.rows.length ? 'disabled' : ''}>${im.busy ? '匯入中…' : `匯入 ${im.rows.length - bad} 筆`}</button><button class="ghost" onclick="A.impType('${im.type}')">取消</button></div>`; }
+  return panel('Excel 匯入', body);
+}
+// 學生主檔表單：輸入已存在的學號時自動帶入目前資料
+A.fillStu = inp => { const s = db.students.find(x => x.id === inp.value.trim()), f = inp.form; if (!s) return; f.name.value = s.name || ''; f.dept.value = s.dept || ''; if (f.phone) f.phone.value = s.phone || ''; if (f.enr) f.enr.value = s.enr || '在學'; };
 
 async function boot() {
   readHash();
