@@ -3066,7 +3066,7 @@ function askBot(q) {
     if (has('核章', '審核', '確認')) { const pend = db.att.filter(x => x.approval === '待核章' && x.out && apptOf(x.appt).sid === sid);
       return pend.length ? `你有 <b>${pend.length} 筆</b>出勤還在等主管核章：${L(pend.map(x => { const sh = shiftOf(x.shift); return `${sh.date} ${sh.st}–${sh.en}（${esc(unitOf(apptOf(x.appt).unit).name)}）`; }))}核章後才會列入薪水。` : '你的出勤都核章完成了 👍'; }
     if (has('忘記', '補登', '沒打到')) return '忘記打卡的話，到「打卡與排班 → 近期排班」，在那一班按 <b>補登</b>，填上實際時間和原因，送出後由主管核章就會計入工時。<br>注意：已申報的月份不能補登，要請學務處退回。';
-    if (has('請假')) return '在「打卡與排班」的下一班卡片或近期排班，對還沒開始的班按 <b>請假</b>、填原因即可，單位會看到你的請假狀態。也可以改用「換班市集」把班讓給同事。';
+    if (has('請假')) return '在「打卡與排班」的下一班卡片或近期排班，對還沒開始的班按 <b>請假</b>、填原因送出，' + (LIVE ? '由用人單位主管核准後班次才會改成請假；主管核准前可以撤回。' : '單位會看到你的請假狀態。') + '也可以改用「換班市集」把班讓給同事。';
     if (has('換班', '代班')) { const myUnits = db.appts.filter(a => a.sid === sid && a.status === '聘任中').map(a => a.unit);
       const open = db.swaps.filter(w => w.status === '開放' && w.from !== sid && myUnits.includes(apptOf(shiftOf(w.shift).appt).unit));
       return `${open.length ? `目前有 <b>${open.length} 個</b>同單位的班可以代：${L(open.map(w => { const x = shiftOf(w.shift); return `${dayLabel(x.date)} ${x.st}–${x.en}（${esc(stu(w.from).name)}）`; }))}` : '目前沒有同事放出的班。'}想把自己的班讓出去，到近期排班按「放出換班」。 <a onclick="A.navTo('swap')">前往換班市集 →</a>`; }
@@ -3528,8 +3528,11 @@ function viewStudent() {
         <td>${t && t.in ? `${t5(t.in)}→${t.out ? t5(t.out) : '…'}${t.late ? ' ' + tag('遲到', 'warn') : ''}${t.method === '補登' ? ' ' + tag('補登') : ''}` : '-'}</td><td>${apprTag(t && t.approval)}</td><td>`;
       const sw = db.swaps.find(x => x.shift === s.id && (x.status === '開放' || x.status === '待主管核准'));
       if (sw) h += tag(sw.status === '開放' ? '換班中' : '換班待核准', 'info');
-      else if (s.status === '正常' && future) h += `<button class="ghost" onclick="A.giveShift(${s.id})">放出換班</button> `;
-      if (s.status === '正常' && future && !sw) h += `<form class="inline" onsubmit="return A.leave(event)"><input type="hidden" name="id" value="${s.id}"><input name="reason" placeholder="請假原因" size="8"><button class="sec">請假</button></form>`;
+      else if (s.status === '正常' && future && !(LIVE && (L.leaves || []).some(r => r.shift === s.id && r.status === '待核准'))) h += `<button class="ghost" onclick="A.giveShift(${s.id})">放出換班</button> `;
+      const lvq = LIVE && (L.leaves || []).find(r => r.shift === s.id && r.status === '待核准'), lvx = LIVE && !lvq && s.status === '正常' && (L.leaves || []).find(r => r.shift === s.id && r.status === '已駁回');
+      if (lvx) h += `<span title="${esc(lvx.note || '')}">${tag('請假已駁回', 'bad')}</span> `;
+      if (lvq) h += `${tag('請假待核准', 'warn')} <button class="ghost" onclick="LV.leaveWithdraw(${lvq.id})">撤回</button>`;
+      else if (s.status === '正常' && future && !sw) h += `<form class="inline" onsubmit="return A.leave(event)"><input type="hidden" name="id" value="${s.id}"><input name="reason" placeholder="請假原因" size="8"><button class="sec">請假</button></form>`;
       else if (s.status === '正常' && !future && !(t && t.approval === '已核章'))
         h += `<form class="inline" onsubmit="return A.makeup(event)"><input type="hidden" name="id" value="${s.id}"><input type="time" name="in" value="${s.st}"><input type="time" name="out" value="${s.en}"><input name="reason" placeholder="補登原因" size="8" required><button class="sec">補登</button></form>`;
       h += `</td></tr>`;
@@ -3805,6 +3808,7 @@ function viewUnit() {
     h += panel('工讀生課表與可工讀時段', `<div class="list">${cs || '<p class="muted">目前沒有聘任中的工讀生</p>'}</div>`);
   }
   if (S.tab === 'approve') {
+    if (LIVE) h += leavePanel(uid);
     const sw = db.swaps.filter(w => apptOf(shiftOf(w.shift).appt).unit === uid && (w.status === '待主管核准' || w.status === '開放'));
     h += panel(`換班申請 <small class="muted">${sw.filter(w => w.status === '待主管核准').length} 件待核准</small>`, `<table><tr><th>班次</th><th>原排班</th><th></th><th>代班</th><th>原因</th><th>狀態</th><th></th></tr>${sw.map(w => { const x = shiftOf(w.shift);
       return `<tr><td>${x.date}（${DAYS[weekday(x.date)]}）<br><small class="muted">${x.st}–${x.en}</small></td><td>${person(w.from, w.from)}</td><td>${icon('swap')}</td><td>${w.taker ? person(w.taker, w.taker) : '<span class="muted">等待認領</span>'}</td><td><small>${esc(w.reason)}</small></td><td>${swapTag(w.status)}</td>
@@ -4000,7 +4004,7 @@ function viewAdmin() {
     const bySid = [...new Set(active.map(a => a.sid))].map(sid => ({ sid, jobs: active.filter(a => a.sid === sid).sort((x, y) => String(y.from).localeCompare(String(x.from))) }));
     const devCell = st => LIVE ? (boundLog()[st.id] ? `<span title="在這台電腦產生綁定碼的日期；實際綁定以學生打卡結果為準">${tag('已發碼 ' + boundLog()[st.id].slice(5), 'ok')}</span>` : '<small class="muted" title="綁定資料存在資料庫的保護區，網頁無法讀取">—</small>') : st.device ? tag('已綁定', 'ok') : tag('未綁定');
     h += panel('聘任中名單', `<table><tr><th>學生</th><th>聘任工作</th><th>裝置</th><th></th></tr>${bySid.map(({ sid, jobs }) => { const st = stu(sid);
-      return `<tr><td style="vertical-align:top">${person(sid)}${st.phone ? `<small class="muted" style="display:block;margin:4px 0 0 52px">📱 ${esc(st.phone)}</small>` : ''}</td><td>${jobs.map(a => `<div style="padding:4px 0">${esc(unitOf(a.unit).name)}・${esc(a.title)} ${tag(a.type)}<br><small class="muted">${a.from} ~ ${a.to}・時薪 ${a.wage}</small>${LIVE ? '' : ` <button class="bad" style="padding:2px 10px;font-size:12px" onclick="A.endAppt(${a.id})">結束聘任</button>`}</div>`).join('')}</td><td style="vertical-align:top">${devCell(st)}</td>
+      return `<tr><td style="vertical-align:top">${person(sid)}${st.phone ? `<small class="muted" style="display:block;margin:4px 0 0 52px">📱 ${esc(st.phone)}</small>` : ''}</td><td>${jobs.map(a => `<div style="padding:4px 0">${esc(unitOf(a.unit).name)}・${esc(a.title)} ${tag(a.type)}<br><small class="muted">${a.from} ~ ${a.to}・時薪 ${a.wage}</small>${LIVE ? ` <span style="white-space:nowrap"><button class="ghost" style="padding:2px 10px;font-size:12px" onclick="LV.editAppt(${a.id})">修改</button> <button class="bad" style="padding:2px 10px;font-size:12px" onclick="LV.endAppt(${a.id})">結束聘任</button></span>` : ` <button class="bad" style="padding:2px 10px;font-size:12px" onclick="A.endAppt(${a.id})">結束聘任</button>`}</div>`).join('')}</td><td style="vertical-align:top">${LIVE ? devTag(st.id) : devCell(st)}</td>
       <td class="act" style="vertical-align:top">${LIVE ? `<button class="ghost" onclick="A.resetDev('${st.id}')">產生打卡綁定碼</button>` : `<button class="ghost" onclick="A.resetDev('${st.id}')">解除綁定</button>`}</td></tr>`; }).join('')}</table>${LIVE && !active.length ? `<p class="muted">${esc(L.diag || '')}</p>` : ''}`, `<span class="muted">${bySid.length} 人・${active.length} 份聘任</span>`);
     if (LIVE) h += importPanel();
   }
@@ -4205,7 +4209,7 @@ function ruleFor(date) { return [...L.rules].filter(r => r.effective_from <= dat
 
 const normYm = v => { const t = String(v || ''); return /^\d{6}$/.test(t) ? t.slice(0, 4) + '-' + t.slice(4) : t.slice(0, 7).replace('/', '-'); };
 const normPay = v => { const t = String(v || ''); return !t ? '未申報' : /退/.test(t) ? '退回' : /發放|已付|撥款|paid/i.test(t) ? '已發放' : /未申報|草稿|draft/i.test(t) ? '未申報' : /申報|送出|審核|submit/i.test(t) ? '已申報' : t; };
-const ENDED_APPT = /結束|終止|解聘|取消|撤|招募/;
+const ENDED_APPT = /結束|終止|解聘|取消|撤|招募|關閉/;
 async function liveLoad() {
   L.loading = true; L.missing = new Set();
   const role = L.profile.role;
@@ -4273,6 +4277,7 @@ async function liveLoad() {
   L.jobs = appts.filter(a => a.status === '招募中').map(a => ({ id: +a.appointment_id, unit: +a.unit_id, type: a.job_type, name: a.job_name, from: a.start_date, to: a.end_date }));
   nextDb.swaps = swaps.map(w => ({ id: +w.swap_id, shift: +w.shift_id, from: w.from_student, taker: w.to_student, reason: w.reason, status: w.status, created: String(w.created_at || '').slice(0, 10) }));
   nextDb.swaps.forEach(w => { ensureStu(w.from); ensureStu(w.taker); });
+  await liveLoadExtra();
   db = nextDb; L.loading = false;
 }
 // 重新載入並重畫
@@ -4322,7 +4327,9 @@ LV.saveProfile = (f, files) => {
   if (!(f['slots[]'] || []).length) { flash('請至少勾選一個可工讀時段', 'err'); return render(); }
   if (!f.agree) { flash('請勾選同意聲明後再送出', 'err'); return render(); }
   if (L.missing.has('application_profile')) { flash('資料庫尚未新增「申請附加資料」表，請洽系統管理者', 'err'); return render(); }
-  liveDo(() => rpc('campus_save_application_profile', { p_academic_year: acadYear(), p_gpa: gpa, p_priority_tag: gpa >= 60 ? (f.priority || '') : '', p_preferred_units: prefs, p_available_slots: f['slots[]'] || [], p_skills: f['skills[]'] || [], p_intro: (f.intro || '').trim(), p_proof_files: files, p_no_demerit: f.demerit !== '1', p_consent: !!f.agree }), '已儲存申請資料，接著可以到下方選擇職缺申請');
+  const bad = files.find(x => !PROOF_TYPES.includes(x.type) || x.size > 5242880); if (bad) { flash(`「${bad.name}」${bad.size > 5242880 ? '超過 5 MB' : '格式不支援，只能上傳 PDF、JPG 或 PNG'}`, 'err'); return render(); }
+  const old = ((L.profiles.find(x => x.student_id === S.id && x.academic_year === acadYear()) || {}).proof_files || []).filter(k => isProofKey(k, S.id));
+  liveDo(async () => { const keys = []; for (const x of files) keys.push(await uploadProof(x, S.id)); files = keys.length ? [...old, ...keys].slice(-20) : []; return rpc('campus_save_application_profile', { p_academic_year: acadYear(), p_gpa: gpa, p_priority_tag: gpa >= 60 ? (f.priority || '') : '', p_preferred_units: prefs, p_available_slots: f['slots[]'] || [], p_skills: f['skills[]'] || [], p_intro: (f.intro || '').trim(), p_proof_files: files, p_no_demerit: f.demerit !== '1', p_consent: !!f.agree }); }, '已儲存申請資料，接著可以到下方選擇職缺申請');
 };
 LV.applyJob = id => liveDo(() => rpc('campus_apply', { p_appointment: id }), '已送出申請，請等待用人單位審核');
 LV.withdrawJob = id => { if (!confirm('確定撤回這份申請？')) return; liveDo(() => rpc('campus_withdraw', { p_appointment: id }), '已撤回申請'); };
@@ -4368,7 +4375,7 @@ LV.quota = f => { const now = new Date(), y = now.getFullYear(), fall = now.getM
   liveDo(() => rpc('campus_set_quota', { p_unit: +f.id, p_term_start: start, p_term_end: end, p_hours: +f.q || 0 }), '已更新配額'); };
 function boundLog() { try { return JSON.parse(localStorage.getItem('ws_bound') || '{}'); } catch (e) { return {}; } }
 LV.bindDevice = async sid => { if (!confirm(`替 ${stu(sid).name}（${sid}）產生新的打卡裝置綁定碼？舊的手機將無法再打卡。`)) return;
-  try { const r = await rpc('campus_bind_device', { p_student: sid }); try { const m = boundLog(); m[sid] = ymd(new Date()); localStorage.setItem('ws_bound', JSON.stringify(m)); } catch (e) { } const code = typeof r === 'string' ? r : (r && (r.device_token || r.token || r.secret || (Array.isArray(r) && r[0] && Object.values(r[0])[0]))) || JSON.stringify(r);
+  try { const r = await rpc('campus_bind_device', { p_student: sid }); try { const m = boundLog(); m[sid] = ymd(new Date()); localStorage.setItem('ws_bound', JSON.stringify(m)); } catch (e) { } if (L.devices) L.devices[sid] = new Date().toISOString(); const code = typeof r === 'string' ? r : (r && (r.device_token || r.token || r.secret || (Array.isArray(r) && r[0] && Object.values(r[0])[0]))) || JSON.stringify(r);
     showOnce(`${stu(sid).name} 的打卡裝置綁定碼`, code, '這組代碼只會顯示一次。請當面交給學生，讓學生在自己的手機登入後，於「打卡與排班」輸入。'); }
   catch (e) { flash(e.message, 'err'); render(); } };
 LV.saveRule = f => liveDo(() => rpc('campus_set_rule', { p_effective_from: f.from, p_hourly_rate: +f.rate, p_weekly_hours: +f.week, p_monthly_hours: +f.month, p_allowed_job_types: String(f.types || '').split(/[,，、]/).map(x => x.trim()).filter(Boolean), p_forbid_overlap: f.overlap === '1' }), '已新增工讀規則');
@@ -4460,8 +4467,8 @@ function liveApplyView(sid) {
       <fieldset><legend>5　專長與自我介紹</legend>
         <div class="chips">${SKILLS.map(x => `<label><input type="checkbox" name="skills[]" value="${x}" ${has(p && p.skills, x)}><span>${x}</span></label>`).join('')}</div>
         <label class="full">自我介紹（選填）<textarea name="intro" rows="3" maxlength="300">${esc(p && p.intro || '')}</textarea></label></fieldset>
-      <fieldset><legend>6　證明文件</legend><label class="full">優先錄取身分證明、成績單等<input type="file" name="files" multiple accept="image/*,.pdf"></label>
-        <p class="muted">目前只記錄檔名${p && p.proof_files && p.proof_files.length ? `（已記錄：${p.proof_files.map(esc).join('、')}）` : ''}，證明文件正本請依學務處通知繳交。</p></fieldset>
+      <fieldset><legend>6　證明文件</legend><label class="full">優先錄取身分證明、成績單等（PDF、JPG、PNG，每個檔案 5 MB 以內）<input type="file" name="files" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label>
+        <p class="muted">${p && p.proof_files && p.proof_files.length ? `已上傳：${proofLinks(p.proof_files)}。再選檔案會一併加入。` : '選好檔案後按「儲存申請資料」即會上傳，只有你本人、學務處與你申請的用人單位看得到。'}</p></fieldset>
       <label class="agree"><input type="checkbox" name="agree" value="1"> 本人所填資料均屬實，並同意學務處及用人單位為審核工讀蒐集、處理及利用上述個人資料。</label>
       <button>${p ? '更新申請資料' : '儲存申請資料'}</button></form></div>`;
   const jobs = L.jobs.slice().sort((a, b) => a.unit - b.unit);
@@ -4509,7 +4516,7 @@ function liveJobsView(role) {
     return `<div class="li ${x.id === S.sel ? 'on' : ''}" onclick="S.sel=${x.id};render()">${person(x.sid, esc(x.jobName))}<div class="lr"><small>平均 ${x.gpa}</small>${x.priority ? tag('優先', 'ok') : ''}${bad.length ? tag('不符', 'bad') : ''}</div></div>`; }).join('') || '<p class="muted">沒有待審申請</p>'}</div>`);
   if (a) { const st = stu(a.sid), bad = eligibility(a);
     h += `<div class="card panel detail"><div class="ph"><div class="person lg">${avatar(a.sid, st.name)}<div><b>${esc(st.name)}</b><small>${st.id}・${esc(st.dept)}・${a.applied || ''} 申請</small></div></div><div>${a.priority ? tag('優先：' + a.priority, 'ok') : ''} ${bad.length ? tag('不符資格：' + bad.join('、'), 'bad') : tag('資格符合', 'info')}</div></div>
-      <div class="kv"><div><span>申請職缺</span>${esc(a.jobName)}（${esc(unitOf(a.unit).name)}）</div><div><span>學業平均</span>${a.gpa}</div><div><span>志願</span>${a.prefs.map((u, k) => `${k + 1}. ${esc(unitOf(u).name)}`).join('　') || '-'}</div><div><span>證明文件</span>${a.files.map(esc).join('、') || (a.priority ? tag('未附證明', 'warn') : '-')}</div>
+      <div class="kv"><div><span>申請職缺</span>${esc(a.jobName)}（${esc(unitOf(a.unit).name)}）</div><div><span>學業平均</span>${a.gpa}</div><div><span>志願</span>${a.prefs.map((u, k) => `${k + 1}. ${esc(unitOf(u).name)}`).join('　') || '-'}</div><div><span>證明文件</span>${proofLinks(a.files, a.priority ? tag('未附證明', 'warn') : '-')}</div>
         <div><span>可工讀時段</span>${slotText(a.slots)}</div><div><span>專長</span>${a.skills.map(x => tag(x)).join(' ') || '-'}</div><div style="grid-column:1/-1"><span>自我介紹</span>${esc(a.intro) || '-'}</div></div>
       <div class="act"><button onclick="LV.review(${a.job},'${esc(a.sid)}',true)">錄取</button><button class="bad" onclick="LV.review(${a.job},'${esc(a.sid)}',false)">未錄取</button></div><p class="muted">錄取時，資料庫會在同一個交易中更新申請與聘任。</p></div>`; }
   h += `</div>`;
@@ -4536,13 +4543,13 @@ function wireLive() {
   W('makeup', e => { LV.makeup(fd(e)); return false; });
   W('addCourse', e => { LV.addCourse(fd(e)); return false; });
   W('delCourse', id => LV.delCourse(id));
-  W('apply', e => { const files = [...((e.target.files && e.target.files.files) || [])].map(x => x.name); LV.saveProfile(fd(e), files); return false; });
+  W('apply', e => { const files = [...((e.target.files && e.target.files.files) || [])]; LV.saveProfile(fd(e), files); return false; });
   W('giveShift', id => LV.giveShift(id)); W('takeShift', id => LV.takeShift(id)); W('cancelSwap', id => LV.cancelSwap(id)); W('swapDecide', (id, ok) => LV.swapDecide(id, ok));
   W('addShift', e => { LV.addShift(fd(e)); return false; }); W('batch', e => { LV.batch(fd(e)); return false; }); W('cancelShift', id => LV.cancelShift(id));
   W('approve', (id, to) => LV.approve(id, to)); W('approveAll', () => LV.approveAll());
   W('quota', e => { LV.quota(fd(e)); return false; }); W('resetDev', sid => LV.bindDevice(sid));
-  W('leave', e => { e.preventDefault(); flash('請假需由用人單位主管在排班中設定，或改用「換班市集」把班讓給同事', 'warn'); render(); return false; });
-  W('leavePrompt', () => { flash('請假需由用人單位主管在排班中設定，或改用「換班市集」把班讓給同事', 'warn'); render(); });
+  W('leave', e => { const f = fd(e); LV.leaveRequest(+f.id, f.reason); return false; });
+  W('leavePrompt', id => { const r = prompt('請假原因（送出後由用人單位主管核准）'); if (r === null) return; LV.leaveRequest(id, r); });
   W('demoShift', () => { flash('排班由用人單位安排', 'warn'); render(); });
   W('endAppt', () => { flash('結束聘任請依學校流程由資料庫管理者處理', 'warn'); render(); });
   W('report', () => { flash('薪資由用人單位主管申報；學務處可在清冊中退回或標記發放', 'warn'); render(); });
@@ -4634,6 +4641,76 @@ function importPanel() {
 }
 // 學生主檔表單：輸入已存在的學號時自動帶入目前資料
 A.fillStu = inp => { const s = db.students.find(x => x.id === inp.value.trim()), f = inp.form; if (!s) return; f.name.value = s.name || ''; f.dept.value = s.dept || ''; if (f.phone) f.phone.value = s.phone || ''; if (f.enr) f.enr.value = s.enr || '在學'; };
+
+// ============ B1–B5：裝置綁定狀態、證明文件、請假、結束聘任、修改聘任 ============
+async function liveLoadExtra() {
+  L.leaves = (await sel('shift_leave_request', 'select=request_id,shift_id,student_id,reason,status,created_at,decided_at,decide_note&order=request_id.desc', { optional: true }).catch(() => []) || [])
+    .map(r => ({ id: +r.request_id, shift: +r.shift_id, sid: r.student_id, reason: r.reason || '', status: r.status, created: String(r.created_at || '').slice(0, 16).replace('T', ' '), note: r.decide_note || '' }));
+  try { const rows = await rpc('campus_device_status', {}); L.devices = Object.fromEntries((rows || []).map(r => [r.student_id, r.bound_at || ''])); L.devKnown = true; }
+  catch (e) { L.devKnown = false; }
+}
+const devTag = sid => { if (!L.devKnown) return boundLog()[sid] ? tag('已發碼 ' + boundLog()[sid].slice(5), 'ok') : '<small class="muted">—</small>';
+  if (!(sid in (L.devices || {}))) return tag('未綁定');
+  const t = L.devices[sid]; return `<span title="${t ? '綁定時間 ' + esc(new Date(t).toLocaleString('zh-TW', { hour12: false })) : '舊綁定，沒有時間紀錄'}">${tag('已綁定' + (t ? ' ' + ymd(new Date(t)).slice(5).replace('-', '/') : ''), 'ok')}</span>`; };
+
+// ---- B2 證明文件：上傳到 Storage（application-proofs/{學號}/{UUID}-{檔名}） ----
+const PROOF_BUCKET = 'application-proofs', PROOF_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
+const proofName = k => { const m = String(k).match(/^[^/]+\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}-(.+)$/i); return m ? m[2] : String(k); };
+const isProofKey = (k, sid) => String(k).startsWith(sid + '/') && proofName(k) !== String(k);
+const safeBase = n => (String(n).split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f:]/g, '').trim() || 'file').slice(-180);
+const uuid4 = () => (crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)));
+async function uploadProof(file, sid) {
+  if (!PROOF_TYPES.includes(file.type)) throw new Error(`「${file.name}」格式不支援，只能上傳 PDF、JPG 或 PNG`);
+  if (file.size > 5242880) throw new Error(`「${file.name}」超過 5 MB`);
+  const key = `${sid}/${uuid4()}-${safeBase(file.name)}`;
+  await refreshIfNeeded();
+  const r = await fetch(`${SB.url}/storage/v1/object/${PROOF_BUCKET}/${key.split('/').map(encodeURIComponent).join('/')}`, { method: 'POST', headers: { apikey: SB.key, Authorization: 'Bearer ' + L.session.access_token, 'Content-Type': file.type, 'x-upsert': 'false' }, body: file });
+  if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(`「${file.name}」上傳失敗：${d.message || d.error || 'HTTP ' + r.status}`); }
+  return key;
+}
+LV.viewProof = async key => {
+  const w = window.open('', '_blank');
+  try { await refreshIfNeeded();
+    const r = await fetch(`${SB.url}/storage/v1/object/sign/${PROOF_BUCKET}/${String(key).split('/').map(encodeURIComponent).join('/')}`, { method: 'POST', headers: { apikey: SB.key, Authorization: 'Bearer ' + L.session.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 300 }) });
+    const d = await r.json().catch(() => ({})), u = d.signedURL || d.signedUrl;
+    if (!r.ok || !u) throw new Error(d.message || d.error || 'HTTP ' + r.status);
+    const full = /^https?:/.test(u) ? u : SB.url + '/storage/v1' + (u.startsWith('/') ? '' : '/') + u;
+    if (w) w.location = full; else location.href = full;
+  } catch (e) { if (w) w.close(); flash('無法開啟檔案：' + e.message, 'err'); render(); }
+};
+const proofLinks = (files, emptyText = '-') => (files || []).length ? files.map(k => proofName(k) !== String(k)
+  ? `<a href="#" data-k="${esc(k)}" onclick="LV.viewProof(this.dataset.k);return false">📎 ${esc(proofName(k))}</a>` : `<span class="muted" title="舊紀錄只有檔名">${esc(k)}</span>`).join('、') : emptyText;
+
+// ---- B3 請假 ----
+LV.leaveRequest = (id, reason) => { reason = String(reason || '').trim(); if (!reason) { flash('請填寫請假原因', 'err'); return render(); }
+  liveDo(() => rpc('campus_leave_request', { p_shift: id, p_reason: reason }), '已送出請假申請，等待用人單位主管核准'); };
+LV.leaveWithdraw = id => { if (!confirm('確定撤回這筆請假申請？')) return; liveDo(() => rpc('campus_leave_withdraw', { p_request: id }), '已撤回請假申請'); };
+LV.leaveDecide = (id, ok) => { let note = null;
+  if (!ok) { note = prompt('駁回原因（會讓學生看到，可留空）', ''); if (note === null) return; }
+  liveDo(() => rpc('campus_leave_decide', { p_request: id, p_accept: ok, p_note: note || null }), ok ? '已核准請假，班次已改為請假' : '已駁回請假申請'); };
+const leaveTag = s => tag(s, s === '已核准' ? 'ok' : s === '待核准' ? 'warn' : s === '已駁回' ? 'bad' : '');
+function leavePanel(uid) {
+  const mine = (L.leaves || []).filter(r => { const x = shiftOf(r.shift); return x && apptOf(x.appt).unit === uid; });
+  const pend = mine.filter(r => r.status === '待核准'), done = mine.filter(r => r.status !== '待核准').slice(0, 5);
+  const row = r => { const x = shiftOf(r.shift); return `<tr><td>${x.date}（${DAYS[weekday(x.date)]}）<br><small class="muted">${x.st}–${x.en}</small></td><td>${person(r.sid, r.sid)}</td><td><small>${esc(r.reason)}</small></td><td>${leaveTag(r.status)}${r.note ? `<br><small class="muted">${esc(r.note)}</small>` : ''}</td>
+    <td class="act">${r.status === '待核准' ? `<button onclick="LV.leaveDecide(${r.id},true)">核准</button><button class="bad" onclick="LV.leaveDecide(${r.id},false)">駁回</button>` : `<small class="muted">${esc(r.created)}</small>`}</td></tr>`; };
+  return panel(`請假申請 <small class="muted">${pend.length} 件待核准</small>`, `<table><tr><th>班次</th><th>學生</th><th>原因</th><th>狀態</th><th></th></tr>${[...pend, ...done].map(row).join('') || '<tr><td colspan="5" class="muted">沒有請假申請</td></tr>'}</table>${done.length ? '<p class="muted">顯示待核准與最近 5 筆已處理的申請。</p>' : ''}`);
+}
+
+// ---- B4 結束聘任、B5 修改聘任名稱與類型（學務處） ----
+LV.endAppt = id => { const a = apptOf(id), today = ymd(new Date());
+  const def = today < a.from ? a.from : today > a.to ? a.to : today;
+  const d = prompt(`結束「${stu(a.sid).name}・${a.title}」的聘任\n聘期 ${a.from} ~ ${a.to}\n\n請輸入結束日期（含當日，YYYY-MM-DD）：`, def); if (d === null) return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.trim()) || d.trim() < a.from || d.trim() > a.to) { flash(`結束日期須在 ${a.from} ~ ${a.to} 之間`, 'err'); return render(); }
+  const reason = prompt('結束原因（必填，1～200 字）：', ''); if (reason === null) return;
+  if (!reason.trim()) { flash('請填寫結束原因', 'err'); return render(); }
+  if (!confirm(`確定在 ${d.trim()} 結束這份聘任？\n之後尚未打卡的班次會自動取消，此操作無法復原。`)) return;
+  liveDo(() => rpc('campus_end_appointment', { p_appointment: id, p_end_date: d.trim(), p_reason: reason.trim() }), '已結束聘任，之後的班次已取消'); };
+LV.editAppt = id => { const a = apptOf(id), types = ((ruleFor(a.from) || ruleFor(ymd(new Date())) || {}).allowed_job_types) || ['工讀助學金'];
+  const name = prompt('職缺名稱：', a.title); if (name === null) return; if (!name.trim()) { flash('職缺名稱不可空白', 'err'); return render(); }
+  let type = a.type; if (types.length > 1) { const t = prompt(`工讀類型（可填：${types.join('、')}）：`, a.type); if (t === null) return; type = t.trim(); }
+  if (!types.includes(type)) { flash('工讀類型須為：' + types.join('、'), 'err'); return render(); }
+  liveDo(() => rpc('campus_edit_job', { p_appointment: id, p_type: type, p_name: name.trim(), p_start: a.from, p_end: a.to }), '已更新聘任名稱與類型'); };
 
 async function boot() {
   readHash();
