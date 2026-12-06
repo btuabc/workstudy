@@ -3989,7 +3989,7 @@ function viewAdmin() {
     h += stats([stat('users', '申報人數', rows.filter(p => p.hours > 0).length), stat('clock', '總工時', r2(hrsT) + '<small> h</small>'), stat('cash', '總金額', money(tot)), stat('check', '申報狀態', rep ? '已申報' : '未申報', `${rep} / ${rows.length} 筆`, rep ? 'ok' : 'warn')]);
     h += panel(`${S.ym} 薪資申報清冊`, `<div class="toolbar">${LIVE ? '<span class="muted">申報由用人單位主管送出；學務處可退回或標記發放。</span>' : '<button onclick="A.report()">申報本月（鎖定出勤）</button><button class="bad" onclick="A.unlock()">退回申報</button>'}<span style="flex:1"></span><button class="ghost" onclick="A.csv('claim')">匯出申報 Excel</button><button class="ghost" onclick="A.csv('insure')">匯出加保資料 Excel</button></div>
       <table><tr><th>學生</th><th>單位</th><th>類型</th><th>時數</th><th>金額</th><th>狀態</th></tr>${rows.map(p => { const a = apptOf(p.appt); return `<tr><td>${person(a.sid)}</td><td>${esc(unitOf(a.unit).name)}</td><td>${esc(a.type)}</td><td>${p.hours}</td><td><b>${money(p.amount)}</b></td><td>${p.status === '已申報' ? tag('已申報', 'ok') : tag(p.status || '未申報')}${LIVE && p.status === '已申報' ? ` <button class="ghost" onclick="LV.payroll(${p.appt},'${p.ym}','return')">退回</button> <button onclick="LV.payroll(${p.appt},'${p.ym}','pay')">標記發放</button>` : ''}</td></tr>`; }).join('')}
-      <tr class="total"><td colspan="3">合計</td><td>${r2(hrsT)}</td><td>${money(tot)}</td><td></td></tr></table>`, `<input type="month" value="${S.ym}" onchange="S.ym=this.value;render()">`);
+      <tr class="total"><td colspan="3">合計</td><td>${r2(hrsT)}</td><td>${money(tot)}</td><td></td></tr></table>${LIVE && !rows.length ? `<p class="muted">這個月份沒有申報資料。資料庫裡有申報的月份：${[...new Set(Object.values(db.payroll).map(p => p.ym + '（' + (p.rawStatus || '-') + '）'))].join('、') || '無'}</p>` : ''}`, `<input type="month" value="${S.ym}" onchange="S.ym=this.value;render()">`);
   }
   if (S.tab === 'anom') h += anomalyPanel(an, '全校出勤異常');
   if (LIVE && S.tab === 'settings') { h += liveSettingsView(); }
@@ -4176,6 +4176,8 @@ const APP_STATUS = { '待審核': '待審', '已錄取': '錄取', '未錄取': 
 const ATT_STATUS = { '待核章': '待核章', '已核章': '已核章', '退件': '退回', '作廢': '作廢' };
 function ruleFor(date) { return [...L.rules].filter(r => r.effective_from <= date).sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0] || null; }
 
+const normYm = v => { const t = String(v || ''); return /^\d{6}$/.test(t) ? t.slice(0, 4) + '-' + t.slice(4) : t.slice(0, 7).replace('/', '-'); };
+const normPay = v => { const t = String(v || ''); return !t ? '未申報' : /退/.test(t) ? '退回' : /發放|已付|撥款|paid/i.test(t) ? '已發放' : /未申報|草稿|draft/i.test(t) ? '未申報' : /申報|送出|審核|submit/i.test(t) ? '已申報' : t; };
 const ENDED_APPT = /結束|終止|解聘|取消|撤|招募/;
 async function liveLoad() {
   L.loading = true; L.missing = new Set();
@@ -4233,7 +4235,7 @@ async function liveLoad() {
     const late = !!(s && t.clock_in && new Date(t.clock_in).getTime() > toDate(s.date, s.st).getTime() + 5 * 6e4);
     return { id: +t.attendance_id, shift: +t.shift_id, appt: +t.appointment_id, in: toLocalStamp(t.clock_in), out: toLocalStamp(t.clock_out), method: t.clock_method === '補登' ? '補登' : 'QR', reason: t.makeup_reason || '', late, approval: ATT_STATUS[t.approval_status] || t.approval_status, approvedAt: t.approved_at }; })
     .filter(t => t.approval !== '作廢');
-  salary.forEach(p => { nextDb.payroll[`${+p.appointment_id}|${p.year_month}`] = { appt: +p.appointment_id, ym: p.year_month, hours: +p.total_hours, amount: +p.total_amount, status: p.report_status || '未申報', reported: p.reported_at, paid: p.paid_at, returnReason: p.return_reason, salaryId: +p.salary_id }; });
+  salary.forEach(p => { const ym = normYm(p.year_month); nextDb.payroll[`${+p.appointment_id}|${ym}`] = { appt: +p.appointment_id, ym, hours: +p.total_hours, amount: +p.total_amount, status: normPay(p.report_status), rawStatus: p.report_status, reported: p.reported_at, paid: p.paid_at, returnReason: p.return_reason, salaryId: +p.salary_id }; });
   // 申請：資料庫是「對職缺申請」，畫面上每一筆申請帶出職缺與學生的申請附加資料
   const jobOf = id => appts.find(a => +a.appointment_id === +id);
   nextDb.apps = apps.map((a, i) => { const p = prof(a.student_id) || {}, j = jobOf(a.appointment_id) || {}; ensureStu(a.student_id);
