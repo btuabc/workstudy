@@ -357,7 +357,7 @@ footer .muted{max-width:300px}
 <body>
 <header><div class="brand" onclick="S.role||A.home()" style="cursor:pointer"><span class="dot"></span>校園工讀生管理系統<small>Work-Study System</small></div><div class="r" id="who"></div></header>
 <main id="app"></main>
-<footer><div class="mega">校園工讀<br>數位管理</div><p class="muted">校園工讀生管理系統<br>課程專題・系統展示版</p></footer>
+<footer><div class="mega">校園工讀<br>數位管理</div><p class="muted">校園工讀生管理系統</p></footer>
 <script>//---------------------------------------------------------------------
 //
 // QR Code Generator for JavaScript
@@ -3294,7 +3294,7 @@ function viewLanding() {
         <h1>校園工讀管理，<br><em class="hl">一個系統完成</em>。</h1>
         <p class="lead">從申請、聘任、排班，到 QR Code 打卡、主管核章與每月薪資申報，整合在同一個平台，取代紙本簽到與人工核算。</p>
         <div class="cta"><button onclick="A.toLogin()">登入系統</button><button class="ghost" onclick="A.jump('features')">了解功能</button></div>
-        <p class="byline">課程專題・系統展示版・更新於 ${ymd(new Date())}</p>
+        
         <p class="scrollhint">↓ 向下捲動，走過完整工讀流程</p>
       </div>
       <div class="lp-right" id="stepPanel">${stepPanel(LP.step)}</div>
@@ -3614,7 +3614,7 @@ function viewStudent() {
           <div class="chips">${SKILLS.map(x => `<label><input type="checkbox" name="skills[]" value="${x}"><span>${x}</span></label>`).join('')}</div>
           <label class="full">自我介紹（選填）<textarea name="intro" rows="3" maxlength="300" placeholder="過去工讀經驗、可協助的工作內容"></textarea></label></fieldset>
         <fieldset><legend>6　證明文件</legend><label class="full">優先錄取身分證明、成績單等（可拍照或掃描上傳）<input type="file" name="files" multiple accept="image/*,.pdf"></label>
-          <p class="muted">展示版只記錄檔名；正式版會上傳到檔案儲存空間。</p></fieldset>
+          </fieldset>
         <label class="agree"><input type="checkbox" name="agree" value="1"> 本人所填資料均屬實，並同意學務處為審核工讀助學金蒐集、處理及利用上述個人資料。</label>
         <button>送出申請</button></form></div>`;
     }
@@ -3974,9 +3974,11 @@ function viewAdmin() {
     if (done.length) h += panel('已審核', `<table><tr><th>學生</th><th>學年度</th><th>優先身分</th><th>結果</th><th>審核日</th></tr>${done.map(x => `<tr><td>${person(x.sid)}</td><td>${x.year}</td><td>${esc(x.priority || '-')}</td><td>${tag(x.status, x.status === '錄取' ? 'ok' : 'bad')}</td><td>${x.reviewed || ''}</td></tr>`).join('')}</table>`);
   }
   if (S.tab === 'staff') {
-    h += panel('聘任中名單', `<table><tr><th>學生</th><th>單位</th><th>類型</th><th>聘期</th><th>時薪</th><th>裝置</th><th></th></tr>${active.map(a => { const st = stu(a.sid);
-      return `<tr><td>${person(a.sid)}</td><td>${esc(unitOf(a.unit).name)}<br><small class="muted">${esc(a.title)}</small></td><td>${tag(a.type)}</td><td><small>${a.from}<br>~ ${a.to}</small></td><td>${a.wage}</td><td>${st.device ? tag('已綁定', 'ok') : tag('未綁定')}</td>
-      <td class="act">${LIVE ? `<button class="ghost" onclick="A.resetDev('${st.id}')">產生打卡綁定碼</button>` : `<button class="ghost" onclick="A.resetDev('${st.id}')">解除綁定</button><button class="bad" onclick="A.endAppt(${a.id})">結束聘任</button>`}</td></tr>`; }).join('')}</table>${LIVE && !active.length ? `<p class="muted">${esc(L.diag || '')}</p>` : ''}`, `<span class="muted">${active.length} 人</span>`);
+    const bySid = [...new Set(active.map(a => a.sid))].map(sid => ({ sid, jobs: active.filter(a => a.sid === sid).sort((x, y) => String(y.from).localeCompare(String(x.from))) }));
+    const devCell = st => LIVE ? (boundLog()[st.id] ? `<span title="在這台電腦產生綁定碼的日期；實際綁定以學生打卡結果為準">${tag('已發碼 ' + boundLog()[st.id].slice(5), 'ok')}</span>` : '<small class="muted" title="綁定資料存在資料庫的保護區，網頁無法讀取">—</small>') : st.device ? tag('已綁定', 'ok') : tag('未綁定');
+    h += panel('聘任中名單', `<table><tr><th>學生</th><th>聘任工作</th><th>裝置</th><th></th></tr>${bySid.map(({ sid, jobs }) => { const st = stu(sid);
+      return `<tr><td style="vertical-align:top">${person(sid)}</td><td>${jobs.map(a => `<div style="padding:4px 0">${esc(unitOf(a.unit).name)}・${esc(a.title)} ${tag(a.type)}<br><small class="muted">${a.from} ~ ${a.to}・時薪 ${a.wage}</small>${LIVE ? '' : ` <button class="bad" style="padding:2px 10px;font-size:12px" onclick="A.endAppt(${a.id})">結束聘任</button>`}</div>`).join('')}</td><td style="vertical-align:top">${devCell(st)}</td>
+      <td class="act" style="vertical-align:top">${LIVE ? `<button class="ghost" onclick="A.resetDev('${st.id}')">產生打卡綁定碼</button>` : `<button class="ghost" onclick="A.resetDev('${st.id}')">解除綁定</button>`}</td></tr>`; }).join('')}</table>${LIVE && !active.length ? `<p class="muted">${esc(L.diag || '')}</p>` : ''}`, `<span class="muted">${bySid.length} 人・${active.length} 份聘任</span>`);
   }
   if (S.tab === 'units') {
     h += panel('各單位學期工讀時數配額', `<table><tr><th>單位</th><th>主管</th><th>工讀生</th><th style="width:34%">使用狀況</th><th>配額</th></tr>${db.units.map(u => { const v = unitHours(u.id);
@@ -4145,9 +4147,9 @@ function liveSignOutLocal() { L.session = null; L.profile = null; try { localSto
 async function liveLogin(role, id, pw) {
   if (role === 'student') {
     let r; try { r = await fetch(`${SB.fn}/student-login`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SB.key }, body: JSON.stringify({ student_id: id, password: pw }) }); }
-    catch (e) { throw new ApiError(location.protocol === 'file:' ? '直接開啟檔案無法連到正式資料庫：請改用 GitHub Pages 網址（或 localhost）開啟，並請組員把該網址加入 CAMPUS_ALLOWED_ORIGINS。' : '無法連線登入服務：這個網址（' + location.origin + '）可能還沒加入 CAMPUS_ALLOWED_ORIGINS，請洽資料庫組員。', 0); }
+    catch (e) { throw new ApiError(location.protocol === 'file:' ? '直接開啟檔案無法連到正式資料庫：請改用 GitHub Pages 網址（或 localhost）開啟，並請系統管理者把該網址加入 CAMPUS_ALLOWED_ORIGINS。' : '無法連線登入服務：這個網址（' + location.origin + '）可能還沒加入 CAMPUS_ALLOWED_ORIGINS，請洽系統管理者。', 0); }
     const d = await r.json().catch(() => ({}));
-    if (r.status === 404) throw new ApiError('學生登入服務（student-login）尚未部署，請洽資料庫組員', 404);
+    if (r.status === 404) throw new ApiError('學生登入服務（student-login）尚未部署，請洽系統管理者', 404);
     if (!r.ok) throw new ApiError(d.error || '登入失敗', r.status);
     L.session = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (d.expires_in || 3600) };
   } else {
@@ -4292,7 +4294,7 @@ LV.saveProfile = (f, files) => {
   if (!prefs.length) { flash('請至少選擇一個志願單位', 'err'); return render(); }
   if (!(f['slots[]'] || []).length) { flash('請至少勾選一個可工讀時段', 'err'); return render(); }
   if (!f.agree) { flash('請勾選同意聲明後再送出', 'err'); return render(); }
-  if (L.missing.has('application_profile')) { flash('資料庫尚未新增「申請附加資料」表，請洽資料庫組員', 'err'); return render(); }
+  if (L.missing.has('application_profile')) { flash('資料庫尚未新增「申請附加資料」表，請洽系統管理者', 'err'); return render(); }
   liveDo(() => rpc('campus_save_application_profile', { p_academic_year: acadYear(), p_gpa: gpa, p_priority_tag: gpa >= 60 ? (f.priority || '') : '', p_preferred_units: prefs, p_available_slots: f['slots[]'] || [], p_skills: f['skills[]'] || [], p_intro: (f.intro || '').trim(), p_proof_files: files, p_no_demerit: f.demerit !== '1', p_consent: !!f.agree }), '已儲存申請資料，接著可以到下方選擇職缺申請');
 };
 LV.applyJob = id => liveDo(() => rpc('campus_apply', { p_appointment: id }), '已送出申請，請等待用人單位審核');
@@ -4337,8 +4339,9 @@ LV.payroll = (appt, ym, action) => { let reason; if (action === 'return') { reas
 LV.quota = f => { const now = new Date(), y = now.getFullYear(), fall = now.getMonth() >= 7 || now.getMonth() === 0;
   const start = f.ts || (fall ? `${now.getMonth() === 0 ? y - 1 : y}-08-01` : `${y}-02-01`), end = f.te || (fall ? `${now.getMonth() === 0 ? y : y + 1}-01-31` : `${y}-07-31`);
   liveDo(() => rpc('campus_set_quota', { p_unit: +f.id, p_term_start: start, p_term_end: end, p_hours: +f.q || 0 }), '已更新配額'); };
+function boundLog() { try { return JSON.parse(localStorage.getItem('ws_bound') || '{}'); } catch (e) { return {}; } }
 LV.bindDevice = async sid => { if (!confirm(`替 ${stu(sid).name}（${sid}）產生新的打卡裝置綁定碼？舊的手機將無法再打卡。`)) return;
-  try { const r = await rpc('campus_bind_device', { p_student: sid }); const code = typeof r === 'string' ? r : (r && (r.device_token || r.token || r.secret || (Array.isArray(r) && r[0] && Object.values(r[0])[0]))) || JSON.stringify(r);
+  try { const r = await rpc('campus_bind_device', { p_student: sid }); try { const m = boundLog(); m[sid] = ymd(new Date()); localStorage.setItem('ws_bound', JSON.stringify(m)); } catch (e) { } const code = typeof r === 'string' ? r : (r && (r.device_token || r.token || r.secret || (Array.isArray(r) && r[0] && Object.values(r[0])[0]))) || JSON.stringify(r);
     showOnce(`${stu(sid).name} 的打卡裝置綁定碼`, code, '這組代碼只會顯示一次。請當面交給學生，讓學生在自己的手機登入後，於「打卡與排班」輸入。'); }
   catch (e) { flash(e.message, 'err'); render(); } };
 LV.saveRule = f => liveDo(() => rpc('campus_set_rule', { p_effective_from: f.from, p_hourly_rate: +f.rate, p_weekly_hours: +f.week, p_monthly_hours: +f.month, p_allowed_job_types: String(f.types || '').split(/[,，、]/).map(x => x.trim()).filter(Boolean), p_forbid_overlap: f.overlap === '1' }), '已新增工讀規則');
@@ -4393,9 +4396,9 @@ async function liveScan(u, qrToken) {
       body: JSON.stringify({ shift_id: sh.id, direction, qr_token: qrToken, device_token: dev }) })
       .catch(() => { throw new Error('連不到打卡代理（可能是代理尚未允許 ' + location.origin + ' 的跨網域請求）'); });
     const d = await r.json().catch(() => ({}));
-    if (r.status === 404) throw new Error('打卡服務（clock）尚未部署，請洽資料庫組員');
+    if (r.status === 404) throw new Error('打卡服務（clock）尚未部署，請洽系統管理者');
     if (r.status === 403 && SB.clockUrl) throw new Error(d.error || '打卡代理拒絕這次打卡（403），可能是網路來源不在校園網段');
-    if (r.status === 403 && !SB.clockUrl) throw new Error('打卡服務要求經過簽章代理（' + (d.error || '403') + '），請洽資料庫組員開放網頁直接打卡');
+    if (r.status === 403 && !SB.clockUrl) throw new Error('打卡服務要求經過簽章代理（' + (d.error || '403') + '），請洽系統管理者開放網頁直接打卡');
     if (!r.ok) throw new Error((d.error || '打卡失敗') + `（HTTP ${r.status}${d.code ? '・' + d.code : ''}・${new Date().toLocaleTimeString('zh-TW', { hour12: false })}）`);
     await liveLoad();
     flash(direction === 'in' ? `上班打卡成功 ${hm(new Date())}` : `下班打卡成功 ${hm(new Date())}，等待主管核章`);
@@ -4405,7 +4408,7 @@ async function liveScan(u, qrToken) {
 
 // ---------- 正式模式專用畫面 ----------
 function missingNote(feature, what) {
-  return L.missing.has(feature) ? `<div class="flash warn">資料庫尚未新增「${what}」，這個功能暫時無法使用。請資料庫組員執行「資料庫新增需求」中的 SQL。</div>` : '';
+  return L.missing.has(feature) ? `<div class="flash warn">資料庫尚未新增「${what}」，這個功能暫時無法使用。請洽系統管理者。</div>` : '';
 }
 // 學生：工讀申請（申請附加資料＋職缺清單）
 function liveApplyView(sid) {
@@ -4431,7 +4434,7 @@ function liveApplyView(sid) {
         <div class="chips">${SKILLS.map(x => `<label><input type="checkbox" name="skills[]" value="${x}" ${has(p && p.skills, x)}><span>${x}</span></label>`).join('')}</div>
         <label class="full">自我介紹（選填）<textarea name="intro" rows="3" maxlength="300">${esc(p && p.intro || '')}</textarea></label></fieldset>
       <fieldset><legend>6　證明文件</legend><label class="full">優先錄取身分證明、成績單等<input type="file" name="files" multiple accept="image/*,.pdf"></label>
-        <p class="muted">目前只記錄檔名${p && p.proof_files && p.proof_files.length ? `（已記錄：${p.proof_files.map(esc).join('、')}）` : ''}。實際檔案上傳需要資料庫組員開啟 Storage。</p></fieldset>
+        <p class="muted">目前只記錄檔名${p && p.proof_files && p.proof_files.length ? `（已記錄：${p.proof_files.map(esc).join('、')}）` : ''}，證明文件正本請依學務處通知繳交。</p></fieldset>
       <label class="agree"><input type="checkbox" name="agree" value="1"> 本人所填資料均屬實，並同意學務處及用人單位為審核工讀蒐集、處理及利用上述個人資料。</label>
       <button>${p ? '更新申請資料' : '儲存申請資料'}</button></form></div>`;
   const jobs = L.jobs.slice().sort((a, b) => a.unit - b.unit);
@@ -4495,7 +4498,7 @@ function liveSettingsView() {
     <label>工讀類型（逗號分隔）<input name="types" placeholder="工讀助學金, 臨時工" size="18"></label><label>禁止重疊聘任<select name="overlap"><option value="1">是</option><option value="0">否</option></select></label><button>新增規則</button></form>`);
   h += panel('QR 打卡校內網段', `<p class="muted" style="margin-top:-6px">輸入校方核准的對外 IPv4／IPv6 網段（CIDR，例如 120.107.0.0/16），多個用空白或逗號分隔。資料庫打卡時會比對學生手機的來源 IP。</p>
     <form class="row" onsubmit="return A.saveNetworks(event)"><label>單位<select name="unit">${db.units.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label><label>網段<input name="nets" size="32" placeholder="120.107.0.0/16"></label><button>儲存網段</button></form>`);
-  h += `<div class="split even">` + panel('新增／修改學生主檔', `<form class="stack" onsubmit="return A.saveStudent(event)"><label>學號<input name="sid" required></label><label>姓名<input name="name" required></label><label>系所<input name="dept" required></label><label>手機（選填）<input name="phone"></label><label>學籍狀態<select name="enr"><option>在學</option><option>休學</option><option>畢業</option></select></label><button>儲存學生</button></form><p class="muted">學生登入帳號（學號＋密碼）需由資料庫組員用建帳工具建立。</p><h3 style="margin-top:22px;font-size:16px">綁定學生登入帳號</h3><form class="stack" onsubmit="return A.linkAuth(event)"><label>學號<input name="sid" required list="stuList" placeholder="例如 9904311846"></label><datalist id="stuList">${db.students.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</datalist><label>Auth 使用者 UUID<input name="uid" required pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" placeholder="Supabase → Authentication → Users 的 User UID"></label><button>綁定帳號</button></form><p class="muted">Auth 帳號由資料庫組員建立；綁定後學生即可用學號＋密碼登入。</p>`)
+  h += `<div class="split even">` + panel('新增／修改學生主檔', `<form class="stack" onsubmit="return A.saveStudent(event)"><label>學號<input name="sid" required></label><label>姓名<input name="name" required></label><label>系所<input name="dept" required></label><label>手機（選填）<input name="phone"></label><label>學籍狀態<select name="enr"><option>在學</option><option>休學</option><option>畢業</option></select></label><button>儲存學生</button></form><p class="muted">學生登入帳號（學號＋密碼）由系統管理者建立。</p><h3 style="margin-top:22px;font-size:16px">綁定學生登入帳號</h3><form class="stack" onsubmit="return A.linkAuth(event)"><label>學號<input name="sid" required list="stuList" placeholder="例如 9904311846"></label><datalist id="stuList">${db.students.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</datalist><label>使用者 UID<input name="uid" required pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" placeholder="系統管理者提供的使用者 UID"></label><button>綁定帳號</button></form><p class="muted">綁定後學生即可用學號＋密碼登入。</p>`)
     + panel('新增／修改用人單位', `<form class="stack" onsubmit="return A.saveUnit(event)"><label>單位（修改時選擇）<select name="id"><option value="">＋ 新增單位</option>${db.units.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label><label>單位名稱<input name="name" required></label><label>主管<input name="sup" required></label><button>儲存單位</button></form>`) + `</div>`;
   return h;
 }
