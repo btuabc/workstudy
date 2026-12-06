@@ -3101,7 +3101,7 @@ function renderBot() {
   S.chat = S.chat || [];
   b.className = S.botOpen ? 'open' : '';
   b.innerHTML = `<button class="bot-fab" onclick="A.bot(${!S.botOpen})" aria-label="工讀小幫手">${S.botOpen ? '✕' : icon('bot')}</button>
-    <div class="bot-win" role="dialog" aria-label="工讀小幫手"><div class="bot-head"><span class="bot-ava">${icon('bot')}</span><div><b>工讀小幫手</b><small>依你的工讀資料即時回答</small></div></div>
+    <div class="bot-win" role="dialog" aria-label="工讀小幫手"><div class="bot-head"><span class="bot-ava">${icon('bot')}</span><div><b>工讀小幫手</b><small>${LIVE && SB.aiUrl ? 'Gemini AI・依你的工讀資料回答' : '依你的工讀資料即時回答'}</small></div></div>
       <div class="bot-body" id="botBody">${S.chat.length ? '' : `<div class="msg bot"><div>嗨 ${esc(S.name)}，我是工讀小幫手！想知道什麼都可以問我 👋</div></div>`}${S.chat.map(m => `<div class="msg ${m.me ? 'me' : 'bot'}"><div>${m.me ? esc(m.t) : m.t}</div></div>`).join('')}</div>
       <div class="bot-sug">${BOT_SUGGEST[S.role].map(x => `<button onclick="A.ask('${x}')">${x}</button>`).join('')}</div>
       <form class="bot-in" onsubmit="event.preventDefault();A.ask(this.q.value);this.q.value=''"><input name="q" placeholder="輸入問題，例如：我還能排幾小時？" autocomplete="off"><button aria-label="送出">↑</button></form></div>`;
@@ -3112,8 +3112,31 @@ A.ask = q => {
   q = String(q || '').trim(); if (!q) return;
   S.chat.push({ me: 1, t: q }); renderBot();
   const bd = document.getElementById('botBody'); bd.insertAdjacentHTML('beforeend', '<div class="msg bot typing"><div><i></i><i></i><i></i></div></div>'); bd.scrollTop = bd.scrollHeight;
+  if (LIVE && SB.aiUrl && L.session) { askAI(q).then(a => { S.chat.push({ t: a }); renderBot(); }); return; }
   setTimeout(() => { let a; try { a = askBot(q); } catch (e) { a = '抱歉，查資料時出了點問題。'; } S.chat.push({ t: a }); renderBot(); }, 550);
 };
+// ---------- Gemini：把使用者自己的工讀資料整理成文字，交給代理呼叫 AI ----------
+const plain = h => String(h || '').replace(/<li>/g, '\n・').replace(/<br\s*\/?>/g, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
+function botContext() {
+  const qs = [...BOT_SUGGEST[S.role], '工時規定', '時薪'];
+  const facts = qs.map(q => { let a = ''; try { a = plain(askBot(q)); } catch (e) { } return a ? `問：${q}\n答：${a}` : ''; }).filter(Boolean);
+  return `今天：${ymd(new Date())}（週${DAYS[weekday(ymd(new Date()))]}）\n身分：${ROLE[S.role]}\n姓名：${S.name}\n\n${facts.join('\n\n')}`;
+}
+const aiHtml = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+async function askAI(q) {
+  try {
+    await refreshIfNeeded();
+    const history = S.chat.slice(0, -1).slice(-8).map(m => ({ me: !!m.me, t: m.me ? m.t : plain(m.t) }));
+    while (history.length && !history[0].me) history.shift();
+    const r = await fetch(SB.aiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + L.session.access_token }, body: JSON.stringify({ question: q, context: botContext(), history }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.answer) throw new Error(d.error || 'HTTP ' + r.status);
+    return aiHtml(d.answer);
+  } catch (e) {
+    let a = ''; try { a = askBot(q); } catch (x) { a = '抱歉，查資料時出了點問題。'; }
+    return a + `<br><small class="muted">（AI 暫時無法回應：${esc(e.message)}，以上為系統資料）</small>`;
+  }
+}
 function renderMenu() {
   let m = document.getElementById('menu');
   if (!m) { m = document.createElement('div'); m.id = 'menu'; document.body.appendChild(m); }
@@ -4095,7 +4118,8 @@ const SB = {
   url: 'https://pphpjbpthrmlgzenvyxx.supabase.co',
   key: 'sb_publishable_Zcium11al9zmhaOcRKkMng_L-3pUvA9',   // Publishable Key 可以公開；權限由 RLS 控管
   fn: 'https://pphpjbpthrmlgzenvyxx.supabase.co/functions/v1',
-  clockUrl: 'https://campus-clock-proxy.chenjingyichen324.workers.dev/api/clock',   // 若組員提供打卡代理網址（例如學校主機的 clock.php），填在這裡；空白＝直接呼叫 clock
+  clockUrl: 'https://campus-clock-proxy.chenjingyichen324.workers.dev/api/clock',
+  aiUrl: 'https://workstudy-ai.betty950901.workers.dev',      // 工讀小幫手的 Gemini 代理（Cloudflare Worker）網址；空白＝使用內建問答   // 若組員提供打卡代理網址（例如學校主機的 clock.php），填在這裡；空白＝直接呼叫 clock
 };
 const MODE_KEY = 'ws_mode';
 let LIVE = false;
