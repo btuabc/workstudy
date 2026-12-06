@@ -3179,14 +3179,14 @@ function render() {
   document.getElementById('who').innerHTML = S.role
     ? `<span class="pill"><i></i>${esc(S.name)} · ${ROLE[S.role]}</span><button class="menu-btn" onclick="A.menu(true)" aria-label="開啟選單"><span>選單</span><i></i><i></i></button>`
     : `<nav class="nav"><a href="#features" onclick="return A.jump('features')">系統功能</a><a href="#flow" onclick="return A.jump('flow')">使用流程</a><a href="#security" onclick="return A.jump('security')">打卡安全</a><a href="#faq" onclick="return A.jump('faq')">常見問題</a></nav><button onclick="A.toLogin()">登入系統</button>`;
-  document.getElementById('who').insertAdjacentHTML('afterbegin', `<span class="pill" title="${cloud() ? '資料存在 Supabase，多台裝置共用' : '資料只存在這台電腦的瀏覽器'}"><i style="background:${LIVE || cloud() ? '#22c55e' : '#f59e0b'}"></i>${LIVE ? '正式資料庫' : cloud() ? '雲端同步' : '示範資料'}</span>`);
+  if (!LIVE) document.getElementById('who').insertAdjacentHTML('afterbegin', `<span class="pill"><i style="background:${cloud() ? '#22c55e' : '#f59e0b'}"></i>${cloud() ? '雲端同步' : '示範資料'}</span>`);
   const f = S.flash.map(([t, m]) => `<div class="flash ${t}">${esc(m)}</div>`).join(''); S.flash = [];
   try {
   const body = !S.role ? (S.view === 'login' || S.pending ? viewLogin() : viewLanding()) : S.role === 'student' ? viewStudent() : S.role === 'unit' ? viewUnit() : viewAdmin();
   document.getElementById('app').innerHTML = (S.role ? hero() : '') + f + body;
   } catch (err) {
     console.error(err);
-    document.getElementById('app').innerHTML = `<div class="card"><h3>畫面載入失敗</h3><p class="muted">可能是瀏覽器裡存有舊版的資料。按下方按鈕重設示範資料即可恢復。</p><p class="muted">錯誤訊息：${esc(err.message)}</p><button onclick="A.reset()">重設示範資料</button> <button class="ghost" onclick="A.logout()">回首頁</button></div>`;
+    document.getElementById('app').innerHTML = `<div class="card"><h3>畫面載入失敗</h3><p class="muted">${LIVE ? '請重新整理頁面；若持續發生，請把下方錯誤訊息截圖給系統管理者。' : '可能是瀏覽器裡存有舊版的資料。按下方按鈕重設示範資料即可恢復。'}</p><p class="muted">錯誤訊息：${esc(err.message)}</p>${LIVE ? '<button onclick="location.reload()">重新整理</button>' : '<button onclick="A.reset()">重設示範資料</button>'} <button class="ghost" onclick="A.logout()">回首頁</button></div>`;
   }
   window.scrollTo({ top: 0 });
   renderMenu(); renderBot();
@@ -3363,13 +3363,13 @@ function viewLogin() {
     <h1>工讀管理，<br><em class="hl">數位化</em>。</h1>
     <div class="feat"><div><span>01</span>動態 QR 打卡</div><div><span>02</span>自動排班檢核</div><div><span>03</span>一鍵薪資申報</div></div></section>
   <div class="card login-card">${S.pending ? '<div class="flash ok">已掃描單位 QR Code，請用學生帳號登入，登入後自動打卡</div>' : ''}
-  <div class="modesw"><button class="${LIVE ? 'on' : ''}" onclick="A.setMode('live')">正式資料庫</button><button class="${LIVE ? '' : 'on'}" onclick="A.setMode('demo')">示範資料</button></div><h2>登入</h2>
+<h2>登入</h2>
   <form id="loginForm" onsubmit="return A.login(event)">
     <p><label>身分<select name="role"><option value="student">學生（學號）</option><option value="unit">用人單位（${LIVE ? 'Email' : '單位帳號'}）</option><option value="admin">學務處（${LIVE ? 'Email' : '管理員帳號'}）</option></select></label></p>
     <p><label>帳號<input name="id" required></label></p>
     <p><label>密碼<span class="pw"><input name="pw" type="password" required autocomplete="current-password"><button type="button" class="eye" onclick="A.eye(this)" aria-label="顯示密碼">顯示</button></span></label></p>
     <button>進入系統 →</button></form>
-  ${LIVE ? `<p class="muted" style="margin-top:22px">使用資料庫組員建立的帳號登入：學生用學號，用人單位與學務處用 Email。還沒有帳號時，可切換到「示範資料」展示。</p><div class="quick" style="display:none">` : `<p class="muted" style="margin-top:22px">示範帳號（密碼 demo1234），點一下自動帶入</p>
+  ${LIVE ? `<p class="muted" style="margin-top:22px">學生請用學號登入，用人單位與學務處請用 Email 登入。沒有帳號請洽學務處。</p><div class="quick" style="display:none">` : `<p class="muted" style="margin-top:22px">示範帳號（密碼 demo1234），點一下自動帶入</p>
   <div class="quick">`}
     <button class="ghost" onclick="A.quick('student','S0001')">學生 陳小明</button>
     <button class="ghost" onclick="A.quick('student','S0002')">學生 王小華</button>
@@ -4097,7 +4097,7 @@ const SB = {
 };
 const MODE_KEY = 'ws_mode';
 let LIVE = false;
-try { LIVE = (localStorage.getItem(MODE_KEY) || 'live') === 'live' && !!SB.url; } catch (e) { LIVE = !!SB.url; }
+LIVE = !!SB.url;   // 只使用正式資料庫（示範模式已關閉）
 const L = { session: null, profile: null, missing: new Set(), loading: false, jobs: [], profiles: [], exceptions: [], rules: [], market: [], quotas: [] };
 
 // ---------- 連線 ----------
@@ -4513,9 +4513,9 @@ function wireLive() {
   W('quota', e => { LV.quota(fd(e)); return false; }); W('resetDev', sid => LV.bindDevice(sid));
   W('leave', e => { e.preventDefault(); flash('請假需由用人單位主管在排班中設定，或改用「換班市集」把班讓給同事', 'warn'); render(); return false; });
   W('leavePrompt', () => { flash('請假需由用人單位主管在排班中設定，或改用「換班市集」把班讓給同事', 'warn'); render(); });
-  W('demoShift', () => { flash('正式資料庫模式的排班由用人單位安排', 'warn'); render(); });
+  W('demoShift', () => { flash('排班由用人單位安排', 'warn'); render(); });
   W('endAppt', () => { flash('結束聘任請依學校流程由資料庫管理者處理', 'warn'); render(); });
-  W('report', () => { flash('正式資料庫模式由用人單位主管申報；學務處可在清冊中退回或標記發放', 'warn'); render(); });
+  W('report', () => { flash('薪資由用人單位主管申報；學務處可在清冊中退回或標記發放', 'warn'); render(); });
   W('unlock', () => { flash('請在清冊中對單筆按「退回」', 'warn'); render(); });
   W('reset', () => liveRefresh('已重新載入資料庫資料'));
   A.openJob = e => { LV.openJob(fd(e)); return false; }; A.saveRule = e => { LV.saveRule(fd(e)); return false; }; A.saveNetworks = e => { LV.saveNetworks(fd(e)); return false; };
