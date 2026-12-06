@@ -2672,6 +2672,7 @@ const hrs = (a, b) => (toDate('2000-01-01', b) - toDate('2000-01-01', a)) / 36e5
 const monthEnd = ym => { const [y, m] = ym.split('-').map(Number); return `${ym}-${pad(new Date(y, m, 0).getDate())}`; };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const r1 = x => Math.round(x * 10) / 10, r2 = x => Math.round(x * 100) / 100;
+const attHours = (apptId, ym) => r2(db.att.filter(t => ((shiftOf(t.shift) || {}).appt || t.appt) === apptId && t.approval === '已核章' && t.in && t.out && (shiftOf(t.shift) || {}).date && shiftOf(t.shift).date.slice(0, 7) === ym).reduce((h, t) => h + Math.max(0, new Date(t.out.replace(' ', 'T')) - new Date(t.in.replace(' ', 'T'))) / 36e5, 0));
 const money = n => '$' + Number(n).toLocaleString('en-US');
 const DAYS = ['', '一', '二', '三', '四', '五', '六', '日'];
 
@@ -3481,7 +3482,12 @@ function viewStudent() {
     const used = schedHours(sid, ym + '-01', monthEnd(ym));
     h += studentDashboard(sid, ym, used);
     const units = [...new Set(myAppts.filter(a => a.status === '聘任中').map(a => a.unit))];
-    h += `<div class="card" id="scanCard"><h3>掃碼打卡</h3>
+    if (LIVE) h += `<div class="card" id="scanCard"><h3>掃碼打卡</h3>
+      <ol class="muted" style="margin:6px 0 14px;padding-left:20px;line-height:1.9">
+        <li>第一次使用：按下方「輸入綁定碼」，貼上學務處給的綁定碼（每支手機只要一次）。</li>
+        <li>到班時：打開手機<b>相機</b>，對準單位電腦上的 QR Code，點跳出的連結（用 Safari / Chrome 開）。</li>
+        <li>網頁會自動打卡；下班時再掃一次。</li></ol></div>` + liveDeviceCard();
+    else h += `<div class="card" id="scanCard"><h3>掃碼打卡</h3>
       <p class="muted">實際使用時，學生用手機相機掃單位電腦上的 QR Code 就會打卡。展示版用下方模擬：按「模擬掃描」會讀取單位畫面目前的動態碼。</p>
       <form class="row" id="scanForm" onsubmit="return A.scan(event)">
         <label>單位<select name="unit">${units.map(u => `<option value="${u}">${esc(unitOf(u).name)}</option>`).join('')}</select></label>
@@ -3490,7 +3496,7 @@ function viewStudent() {
         <button>打卡</button>
         <label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" ${otherPhone ? 'checked' : ''} onchange="otherPhone=this.checked">改用另一支手機（示範防代打卡）</label>
       </form>
-      ${LIVE ? '' : '<p class="muted" style="margin-bottom:0">展示時如果今天沒有可打卡的班：<button type="button" class="ghost" onclick="A.demoShift()">幫我排一個「現在」的班（展示用）</button></p>'}</div>` + (LIVE ? liveDeviceCard() : '');
+      <p class="muted" style="margin-bottom:0">展示時如果今天沒有可打卡的班：<button type="button" class="ghost" onclick="A.demoShift()">幫我排一個「現在」的班（展示用）</button></p></div>`;
     const rows = db.shifts.filter(s => apptOf(s.appt).sid === sid && s.date >= addDays(ymd(new Date()), -14)).sort((a, b) => (a.date + a.st).localeCompare(b.date + b.st));
     h += `<div class="card"><h3>近期排班（含前 14 天）</h3><table><tr><th>日期</th><th>時間</th><th>單位</th><th>狀態</th><th>打卡</th><th>核章</th><th>操作</th></tr>`;
     rows.forEach(s => {
@@ -3787,12 +3793,14 @@ function viewUnit() {
       rows.length ? `<button onclick="A.approveAll()">全部核章（${rows.length}）</button>` : '');
   }
   if (S.tab === 'stats') {
-    const ym2 = S.ym, rows = aps.map(a => { const p = db.payroll[pkey(a.id, ym2)]; return { a, sched: sumH(db.shifts.filter(x => x.appt === a.id && x.status === '正常' && x.date.slice(0, 7) === ym2)), paid: p ? p.hours : 0, amt: p ? p.amount : 0, st: p ? p.status : '-' }; });
+    const ym2 = S.ym, rows = aps.map(a => { const p = db.payroll[pkey(a.id, ym2)]; const ok = attHours(a.id, ym2); return { a, sched: sumH(db.shifts.filter(x => x.appt === a.id && x.status === '正常' && x.date.slice(0, 7) === ym2)), paid: p ? +p.hours : ok, amt: p ? +p.amount : Math.round(ok * a.wage), est: !p, st: p ? p.status : (ok ? '未申報' : '-') }; });
     const max = Math.max(1, ...rows.map(r => r.sched));
-    h += `<div class="split">` + panel(`${ym2} 每位工讀生工時`, rows.map(r => bar(esc(stu(r.a.sid).name), r1(r.sched), max, ' h', '', `已核章 ${r.paid} h`)).join('') || '<p class="muted">沒有資料</p>',
+    h += `<div class="split">` + panel(`${ym2} 每位工讀生工時`, rows.map(r => bar(esc(stu(r.a.sid).name) + ` <small class="muted">${esc(r.a.sid)}・${esc(r.a.title)}</small>`, r1(r.sched), max, ' h', '', `已核章 ${r.paid} h`)).join('') || '<p class="muted">沒有資料</p>',
       `<input type="month" value="${ym2}" onchange="S.ym=this.value;render()">`) +
       panel('配額使用', `${bar('學期配額', r1(used), u.quota || used || 1, ' h', used > u.quota * .9 && u.quota ? 'warn' : '', u.quota ? `/ ${u.quota} h` : '未設定')}<p class="muted">配額由學務處分配，超過後無法再排班。</p>`) + `</div>`;
-    h += panel('薪資明細', `<table><tr><th>學生</th><th>已排</th><th>已核章</th><th>金額</th><th>申報</th></tr>${rows.map(r => `<tr><td>${person(r.a.sid)}</td><td>${r1(r.sched)} h</td><td>${r.paid} h</td><td>${money(r.amt)}</td><td>${r.st === '已申報' ? tag('已申報', 'ok') : esc(r.st)}${LIVE && r.paid > 0 && r.st !== '已申報' && r.st !== '已發放' && ym2 < ymd(new Date()).slice(0, 7) ? ` <button onclick="LV.payroll(${r.a.id},'${ym2}','report')">申報</button>` : ''}</td></tr>`).join('')}</table>${LIVE ? '<p class="muted">月份結束後才能申報；申報後該月份的排班與出勤會被鎖定。</p>' : ''}`);
+    h += panel('薪資明細', `<table><tr><th>學生</th><th>已排</th><th>已核章</th><th>金額</th><th>申報</th></tr>${rows.map(r => `<tr><td>${person(r.a.sid)}</td><td>${r1(r.sched)} h</td><td>${r.paid} h</td><td>${money(r.amt)}${r.est && r.amt ? ' <small class="muted">（預估）</small>' : ''}</td><td>${r.st === '已申報' ? tag('已申報', 'ok') : esc(r.st)}${LIVE && r.paid > 0 && r.st !== '已申報' && r.st !== '已發放' && ym2 < ymd(new Date()).slice(0, 7) ? ` <button onclick="LV.payroll(${r.a.id},'${ym2}','report')">申報</button>` : ''}</td></tr>`).join('')}</table>${LIVE ? '<p class="muted">月份結束後才能申報；申報後該月份的排班與出勤會被鎖定。</p>' : ''}`);
+    if (LIVE && rows.some(r => r.sched > 0 && !r.paid)) { const ids = new Set(db.shifts.filter(x => aps.some(a => a.id === x.appt) && x.date.slice(0, 7) === ym2).map(x => x.id)), ts = db.att.filter(t => ids.has(t.shift));
+      h += `<p class="muted" style="margin:-6px 0 18px">診斷：${ym2} 有排班但已核章 0 h。讀到這些班的出勤 ${ts.length} 筆${ts.length ? '：' + ts.map(t => `#${t.id} 狀態「${esc(t.approval)}」上班${t.in ? '有' : '無'}／下班${t.out ? '有' : '無'}`).join('；') : '（可能是權限看不到，或出勤沒有連到這些班次）'}</p>`; }
     h += anomalyPanel(an, '出勤異常');
   }
   return h;
@@ -4386,7 +4394,7 @@ async function liveScan(u, qrToken) {
     if (r.status === 404) throw new Error('打卡服務（clock）尚未部署，請洽資料庫組員');
     if (r.status === 403 && SB.clockUrl) throw new Error(d.error || '打卡代理拒絕這次打卡（403），可能是網路來源不在校園網段');
     if (r.status === 403 && !SB.clockUrl) throw new Error('打卡服務要求經過簽章代理（' + (d.error || '403') + '），請洽資料庫組員開放網頁直接打卡');
-    if (!r.ok) throw new Error(d.error || '打卡失敗');
+    if (!r.ok) throw new Error((d.error || '打卡失敗') + `（HTTP ${r.status}${d.code ? '・' + d.code : ''}・${new Date().toLocaleTimeString('zh-TW', { hour12: false })}）`);
     await liveLoad();
     flash(direction === 'in' ? `上班打卡成功 ${hm(new Date())}` : `下班打卡成功 ${hm(new Date())}，等待主管核章`);
   } catch (e) { flash(e.message, 'err'); }
