@@ -4174,6 +4174,8 @@ function liveSignOutLocal() { L.session = null; L.profile = null; try { localSto
 
 // ---------- 登入 ----------
 async function liveLogin(role, id, pw) {
+  if (role === 'student' && /@/.test(id)) throw new ApiError('身分選的是「學生」，但帳號是 Email。學生請輸入學號；用 Email 登入請把身分改成「用人單位」或「學務處」。', 0);
+  if (role !== 'student' && !/@/.test(id)) throw new ApiError('用人單位與學務處請用 Email 登入；學生請把身分改成「學生（學號）」。', 0);
   if (role === 'student') {
     let r; try { r = await fetch(`${SB.fn}/student-login`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SB.key }, body: JSON.stringify({ student_id: id, password: pw }) }); }
     catch (e) { throw new ApiError(location.protocol === 'file:' ? '直接開啟檔案無法連到正式資料庫：請改用 GitHub Pages 網址（或 localhost）開啟，並請系統管理者把該網址加入 CAMPUS_ALLOWED_ORIGINS。' : '無法連線登入服務：這個網址（' + location.origin + '）可能還沒加入 CAMPUS_ALLOWED_ORIGINS，請洽系統管理者。', 0); }
@@ -4188,7 +4190,11 @@ async function liveLogin(role, id, pw) {
     if (!r.ok) throw new ApiError('帳號或密碼錯誤', r.status);
     L.session = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (d.expires_in || 3600) };
   }
-  const prof = (await api('/rest/v1/user_profile?select=user_id,role,student_id,unit_id,active&active=eq.true'))[0];
+  // 只讀「自己」的角色列：學務處看得到所有人的 user_profile，不加條件會拿到別人的角色
+  let uid = null; try { uid = JSON.parse(atob(L.session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub; } catch (e) { }
+  if (!uid) { const u = await fetch(`${SB.url}/auth/v1/user`, { headers: { apikey: SB.key, Authorization: 'Bearer ' + L.session.access_token } }).then(r => r.ok ? r.json() : null).catch(() => null); uid = u && u.id; }
+  if (!uid) { liveSignOutLocal(); throw new ApiError('無法確認登入身分，請重新登入', 401); }
+  const prof = (await api(`/rest/v1/user_profile?select=user_id,role,student_id,unit_id,active&active=eq.true&user_id=eq.${encodeURIComponent(uid)}`))[0];
   if (!prof) { liveSignOutLocal(); throw new ApiError('帳號尚未啟用或尚未分配角色', 403); }
   if (prof.role !== role) { liveSignOutLocal(); throw new ApiError(`這個帳號的身分是「${ROLE[prof.role] || prof.role}」，請選擇正確的身分`, 403); }
   L.profile = prof;
