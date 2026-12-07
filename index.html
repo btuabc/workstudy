@@ -2731,8 +2731,9 @@ function save() {
   });
 }
 const nid = k => (db.seq[k] = (db.seq[k] || 0) + 1);
-const stu = id => db.students.find(s => s.id === id);
-const unitOf = id => db.units.find(u => u.id === id);
+// 正式資料庫有權限限制：學生看不到別人的主檔，查不到時給一個只有學號的替代資料，避免畫面錯誤
+const stu = id => db.students.find(s => s.id === id) || { id, name: String(id ?? '未知學生'), dept: '', phone: '', enr: '在學', ghost: true };
+const unitOf = id => db.units.find(u => u.id === id) || { id, name: '用人單位', ghost: true };
 const apptOf = id => db.appts.find(a => a.id === id);
 const shiftOf = id => db.shifts.find(s => s.id === id);
 const set = k => db.settings[k].value;
@@ -2856,7 +2857,7 @@ function checkShift(a, date, s, e, excl = null) {
 }
 function checkHire(sid, unit) {
   const E = [], W = [], s = stu(sid);
-  if (!s) return { E: ['查無此學生'], W };
+  if (!s || s.ghost) return { E: ['查無此學生'], W };
   if (s.enr !== '在學') E.push('學籍狀態非「在學」，不可聘任');
   if (db.appts.some(a => a.sid === sid && a.unit === unit && a.status === '聘任中')) E.push('重複聘任：此學生在本單位已有聘任中的紀錄');
   db.appts.filter(a => a.sid === sid && a.status === '聘任中' && a.unit !== unit)
@@ -3177,7 +3178,7 @@ A.login = e => {
         S.view = null; S.role = prof.role; S.id = prof.role === 'student' ? prof.student_id : prof.role === 'unit' ? +prof.unit_id : 'admin';
         S.tab = { student: 'home', unit: 'qr', admin: 'dash' }[prof.role];
         await liveLoad();
-        S.name = prof.role === 'student' ? stu(S.id).name : prof.role === 'unit' ? (unitOf(S.id) || { name: '用人單位' }).name : '學務處';
+        S.name = prof.role === 'student' ? stu(S.id).name : prof.role === 'unit' ? unitOf(S.id).name : '學務處';
         saveLiveSession();
         if (S.pending) { if (S.role === 'student') { runPending(); return; } flash('請改用學生帳號登入才能打卡', 'warn'); }
       } catch (err) { flash(err.message, 'err'); }
@@ -3187,7 +3188,7 @@ A.login = e => {
   const f = fd(e); const id = f.id.trim();
   let u = null;
   if (f.pw !== 'demo1234') u = null;
-  else if (f.role === 'student') { const s = stu(id); if (s) u = { id: s.id, name: s.name }; }
+  else if (f.role === 'student') { const s = stu(id); if (s && !s.ghost) u = { id: s.id, name: s.name }; }
   else if (f.role === 'unit') { const x = db.units.find(x => x.login === id); if (x) u = { id: x.id, name: x.name }; }
   else if (f.role === 'admin' && id === 'admin') u = { id: 'admin', name: '生輔組承辦' };
   if (!u) { flash('帳號或密碼錯誤，請確認身分、帳號與密碼（示範密碼為 demo1234）', 'err'); return go(); }
@@ -4196,7 +4197,7 @@ async function liveLogin(role, id, pw) {
   if (!uid) { liveSignOutLocal(); throw new ApiError('無法確認登入身分，請重新登入', 401); }
   const prof = (await api(`/rest/v1/user_profile?select=user_id,role,student_id,unit_id,active&active=eq.true&user_id=eq.${encodeURIComponent(uid)}`))[0];
   if (!prof) { liveSignOutLocal(); throw new ApiError('帳號尚未啟用或尚未分配角色', 403); }
-  if (prof.role !== role) { liveSignOutLocal(); throw new ApiError(`這個帳號的身分是「${ROLE[prof.role] || prof.role}」，請選擇正確的身分`, 403); }
+  if (prof.role !== role) { liveSignOutLocal(); throw new ApiError(`這個帳號的身分是「${ROLE[prof.role] || prof.role}」${prof.student_id ? '（學號 ' + prof.student_id + '）' : ''}，請選擇正確的身分。帳號編號：${String(uid).slice(0, 8)}`, 403); }
   L.profile = prof;
   return prof;
 }
