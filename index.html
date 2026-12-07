@@ -25,7 +25,8 @@ main{max-width:1200px;margin:0 auto;padding:36px 40px 40px}
 em.hl{font-style:normal;background:var(--acc2);color:#1d3d8f;padding:0 .14em;border-radius:.14em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 nav.tabs{display:inline-flex;gap:4px;max-width:100%;overflow-x:auto;scrollbar-width:none;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px;margin-bottom:28px}
 nav.tabs::-webkit-scrollbar{display:none}
-nav.tabs button{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;background:transparent;color:var(--mute);border:0;border-radius:999px;padding:10px 20px;font-size:15px;font-weight:600;transition:background .2s,color .2s}
+nav.tabs button{flex:none;position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;background:transparent;color:var(--mute);border:0;border-radius:999px;padding:10px 20px;font-size:15px;font-weight:600;transition:background .2s,color .2s}
+table.nearshift td:nth-child(-n+4){white-space:nowrap}table.nearshift td:last-child{min-width:380px}.stat .sv{white-space:nowrap}@media(max-width:600px){.stat .sv{font-size:22px}}
 nav.tabs button svg{width:18px;height:18px;flex:none}
 nav.tabs button:hover{background:#eef2fb;color:var(--ink)}
 nav.tabs button.on{background:var(--ink);color:#fff}
@@ -266,7 +267,7 @@ svg.chart .val{fill:var(--ink);font-size:11px;font-weight:700}
 .tl-dot{position:absolute;top:-8px;transform:translateX(-50%);width:18px;height:18px;border-radius:50%;padding:0;background:#fff;border:3px solid #8a93ab}
 .tl-dot.past{border-color:var(--ink)}.tl-dot.on{border-color:var(--ink);background:var(--ink);box-shadow:0 0 0 6px rgba(142,178,255,.5)}.tl-dot.off{opacity:.35}
 .tl-dot span{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#fff;color:var(--ink);font-size:13px;font-weight:700;padding:5px 10px;border-radius:8px;box-shadow:0 2px 8px rgba(15,29,61,.1)}
-.tl-dot.below span{bottom:auto;top:26px}.tl-dot.on span{background:var(--ink);color:#fff}.tl-dot:hover{background:var(--acc2)}
+.tl-dot.below span{bottom:auto;top:26px}.tl-dot:first-of-type span{left:-4px;transform:none}.tl-dot:last-of-type span{left:auto;right:-4px;transform:none}.tl-dot.on span{background:var(--ink);color:#fff}.tl-dot:hover{background:var(--acc2)}
 @media(max-width:860px){.scrolly{height:auto}.scrolly .sticky{position:relative;top:0;height:auto;overflow:visible;padding:0 0 30px}
 .scene{position:relative;height:340px}.lp-tabs{left:12px;right:12px;overflow-x:auto}.lp-left{position:relative;top:0;width:auto;border-radius:0;padding:28px 20px}
 .lp-right{position:relative;right:auto;top:0;width:auto;margin:0 16px}.lp-time{position:relative;left:auto;right:auto;bottom:auto;margin:60px 30px 50px}.tl-dot span{font-size:11px}.scrollhint{display:none}}
@@ -2941,6 +2942,7 @@ const IC = {
   approve: '<path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/>',
   stats: '<path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/>',
   apps: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 14l2 2 4-4"/>',
+  jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
   staff: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 4a3 3 0 0 1 0 6M21 20a6 6 0 0 0-4-5.6"/>',
   units: '<path d="M4 21V6l8-3 8 3v15M9 21v-5h6v5M8 9h.01M12 9h.01M16 9h.01M8 13h.01M12 13h.01M16 13h.01"/>',
   report: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14l3 3 3-3"/>',
@@ -2980,7 +2982,7 @@ const donut = (parts, center, sub) => { let acc = 0; const tot = parts.reduce((t
 const chartCard = (title, unit, body, source, extra = '') => `<div class="card panel chartcard"><div class="ph"><div><h3>${title}</h3><small class="unit">${unit}</small></div>${extra}</div>${body}<p class="src">資料來源：${source}</p></div>`;
 const monthsBack = n => { const d = new Date(); d.setDate(1); return [...Array(n)].map((_, k) => { const x = new Date(d.getFullYear(), d.getMonth() - (n - 1 - k), 1); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}`; }); };
 function barChart(items, sel, onPick, fmt = v => v) {
-  const W = 960, H = 230, pl = 56, pb = 28, pt = 16, max = Math.max(1, ...items.map(i => i.v)) * 1.15, bw = (W - pl - 10) / items.length;
+  const W = 960, H = 230, pl = 56, pb = 28, pt = 16, top = Math.max(...items.map(i => i.v), 0), max = (top > 0 ? top : 1000) * 1.15, bw = (W - pl - 10) / items.length;
   const y = v => H - pb - (H - pb - pt) * v / max, ticks = [0, .5, 1].map(t => max / 1.15 * t);
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">${ticks.map(t => `<line x1="${pl}" x2="${W}" y1="${y(t)}" y2="${y(t)}" class="grid"/><text x="${pl - 8}" y="${y(t) + 4}" text-anchor="end" class="ax">${fmt(Math.round(t))}</text>`).join('')}
     ${items.map((i, k) => { const x = pl + k * bw + bw * .18, w = bw * .64, on = i.k === sel;
@@ -3015,6 +3017,7 @@ const apprTag = a => a ? tag(a, a === '已核章' ? 'ok' : a === '退回' ? 'bad
 const t5 = s => s ? s.slice(11, 16) : '-';
 
 A.tab = t => { S.tab = t; S.menu = false; render(); };
+const MENU_FIX = () => { if (!LIVE) return; const a = MENU.admin.find(x => x[0] === 'apps'); if (a) a[1] = '職缺與申請'; if (!MENU.unit.some(x => x[0] === 'jobs')) MENU.unit.splice(1, 0, ['jobs', '職缺與申請', ['開放新職缺', '待審申請']]); };
 const MENU = {
   student: [['home', '打卡與排班', ['下一班', '本週行程', '掃碼打卡', '近期排班']], ['swap', '換班市集', ['可以代的班', '我放出的班']], ['pay', '薪水明細', ['每月工讀金', '明細']], ['schedule', '我的課表', []], ['apply', '工讀申請', ['申請表', '申請進度']]],
   unit: [['qr', '打卡 QR Code', ['今日排班']], ['shifts', '排班', ['排班週曆', '新增單筆排班', '批次排班', '工讀生課表']], ['approve', '出勤核章', ['換班申請', '待核章出勤']], ['stats', '工時統計與異常', ['每位工讀生工時', '配額使用', '出勤異常']]],
@@ -3522,7 +3525,7 @@ function viewStudent() {
       </form>
       <p class="muted" style="margin-bottom:0">展示時如果今天沒有可打卡的班：<button type="button" class="ghost" onclick="A.demoShift()">幫我排一個「現在」的班（展示用）</button></p></div>`;
     const rows = db.shifts.filter(s => apptOf(s.appt).sid === sid && s.date >= addDays(ymd(new Date()), -14)).sort((a, b) => (a.date + a.st).localeCompare(b.date + b.st));
-    h += `<div class="card"><h3>近期排班（含前 14 天）</h3><table><tr><th>日期</th><th>時間</th><th>單位</th><th>狀態</th><th>打卡</th><th>核章</th><th>操作</th></tr>`;
+    h += `<div class="card"><h3>近期排班（含前 14 天）</h3><table class="nearshift"><tr><th>日期</th><th>時間</th><th>單位</th><th>狀態</th><th>打卡</th><th>核章</th><th>操作</th></tr>`;
     rows.forEach(s => {
       const t = db.att.find(x => x.shift === s.id), future = toDate(s.date, s.st) > new Date();
       h += `<tr><td>${s.date}</td><td>${s.st}–${s.en}</td><td>${esc(unitOf(apptOf(s.appt).unit).name)}</td><td>${esc(s.status)}${s.reason ? '（' + esc(s.reason) + '）' : ''}</td>
@@ -3827,8 +3830,6 @@ function viewUnit() {
       `<input type="month" value="${ym2}" onchange="S.ym=this.value;render()">`) +
       panel('配額使用', `${bar('學期配額', r1(used), u.quota || used || 1, ' h', used > u.quota * .9 && u.quota ? 'warn' : '', u.quota ? `/ ${u.quota} h` : '未設定')}<p class="muted">配額由學務處分配，超過後無法再排班。</p>`) + `</div>`;
     h += panel('薪資明細', `<table><tr><th>學生</th><th>已排</th><th>已核章</th><th>金額</th><th>申報</th></tr>${rows.map(r => `<tr><td>${person(r.a.sid)}</td><td>${r1(r.sched)} h</td><td>${r.paid} h</td><td>${money(r.amt)}${r.est && r.amt ? ' <small class="muted">（預估）</small>' : ''}</td><td>${r.st === '已申報' ? tag('已申報', 'ok') : esc(r.st)}${LIVE && r.paid > 0 && r.st !== '已申報' && r.st !== '已發放' && ym2 < ymd(new Date()).slice(0, 7) ? ` <button onclick="LV.payroll(${r.a.id},'${ym2}','report')">申報</button>` : ''}</td></tr>`).join('')}</table>${LIVE ? '<p class="muted">月份結束後才能申報；申報後該月份的排班與出勤會被鎖定。</p>' : ''}`);
-    if (LIVE && rows.some(r => r.sched > 0 && !r.paid)) { const ids = new Set(db.shifts.filter(x => aps.some(a => a.id === x.appt) && x.date.slice(0, 7) === ym2).map(x => x.id)), ts = db.att.filter(t => ids.has(t.shift));
-      h += `<p class="muted" style="margin:-6px 0 18px">診斷：${ym2} 有排班但已核章 0 h。讀到這些班的出勤 ${ts.length} 筆${ts.length ? '：' + ts.map(t => `#${t.id} 狀態「${esc(t.approval)}」上班${t.in ? '有' : '無'}／下班${t.out ? '有' : '無'}`).join('；') : '（可能是權限看不到，或出勤沒有連到這些班次）'}</p>`; }
     h += anomalyPanel(an, '出勤異常');
   }
   return h;
@@ -4006,7 +4007,7 @@ function viewAdmin() {
     const devCell = st => LIVE ? (boundLog()[st.id] ? `<span title="在這台電腦產生綁定碼的日期；實際綁定以學生打卡結果為準">${tag('已發碼 ' + boundLog()[st.id].slice(5), 'ok')}</span>` : '<small class="muted" title="綁定資料存在資料庫的保護區，網頁無法讀取">—</small>') : st.device ? tag('已綁定', 'ok') : tag('未綁定');
     h += panel('聘任中名單', `<table><tr><th>學生</th><th>聘任工作</th><th>裝置</th><th></th></tr>${bySid.map(({ sid, jobs }) => { const st = stu(sid);
       return `<tr><td style="vertical-align:top">${person(sid)}${st.phone ? `<small class="muted" style="display:block;margin:4px 0 0 52px">📱 ${esc(st.phone)}</small>` : ''}</td><td>${jobs.map(a => `<div style="padding:4px 0">${esc(unitOf(a.unit).name)}・${esc(a.title)} ${tag(a.type)}<br><small class="muted">${a.from} ~ ${a.to}・時薪 ${a.wage}</small>${LIVE ? ` <span style="white-space:nowrap"><button class="ghost" style="padding:2px 10px;font-size:12px" onclick="LV.editAppt(${a.id})">修改</button> <button class="bad" style="padding:2px 10px;font-size:12px" onclick="LV.endAppt(${a.id})">結束聘任</button></span>` : ` <button class="bad" style="padding:2px 10px;font-size:12px" onclick="A.endAppt(${a.id})">結束聘任</button>`}</div>`).join('')}</td><td style="vertical-align:top">${LIVE ? devTag(st.id) : devCell(st)}</td>
-      <td class="act" style="vertical-align:top">${LIVE ? `<button class="ghost" onclick="A.resetDev('${st.id}')">產生打卡綁定碼</button>` : `<button class="ghost" onclick="A.resetDev('${st.id}')">解除綁定</button>`}</td></tr>`; }).join('')}</table>${LIVE && !active.length ? `<p class="muted">${esc(L.diag || '')}</p>` : ''}`, `<span class="muted">${bySid.length} 人・${active.length} 份聘任</span>`);
+      <td class="act" style="vertical-align:top">${LIVE ? `<button class="ghost" onclick="A.resetDev('${st.id}')">產生打卡綁定碼</button>` : `<button class="ghost" onclick="A.resetDev('${st.id}')">解除綁定</button>`}</td></tr>`; }).join('')}</table>${!active.length ? '<p class="muted">目前沒有聘任中的學生。</p>' : ''}`, `<span class="muted">${bySid.length} 人・${active.length} 份聘任</span>`);
     if (LIVE) h += importPanel();
   }
   if (S.tab === 'units') {
@@ -4020,7 +4021,7 @@ function viewAdmin() {
     h += stats([stat('users', '申報人數', rows.filter(p => p.hours > 0).length), stat('clock', '總工時', r2(hrsT) + '<small> h</small>'), stat('cash', '總金額', money(tot)), stat('check', '申報狀態', rep ? '已申報' : '未申報', `${rep} / ${rows.length} 筆`, rep ? 'ok' : 'warn')]);
     h += panel(`${S.ym} 薪資申報清冊`, `<div class="toolbar">${LIVE ? '<span class="muted">申報由用人單位主管送出；學務處可退回或標記發放。</span>' : '<button onclick="A.report()">申報本月（鎖定出勤）</button><button class="bad" onclick="A.unlock()">退回申報</button>'}<span style="flex:1"></span><button class="ghost" onclick="A.csv('claim')">匯出申報 Excel</button><button class="ghost" onclick="A.csv('insure')">匯出加保資料 Excel</button></div>
       <table><tr><th>學生</th><th>單位</th><th>類型</th><th>時數</th><th>金額</th><th>狀態</th></tr>${rows.map(p => { const a = apptOf(p.appt); return `<tr><td>${person(a.sid)}</td><td>${esc(unitOf(a.unit).name)}</td><td>${esc(a.type)}</td><td>${p.hours}</td><td><b>${money(p.amount)}</b></td><td>${p.status === '已申報' ? tag('已申報', 'ok') : tag(p.status || '未申報')}${LIVE && p.status === '已申報' ? ` <button class="ghost" onclick="LV.payroll(${p.appt},'${p.ym}','return')">退回</button> <button onclick="LV.payroll(${p.appt},'${p.ym}','pay')">標記發放</button>` : ''}</td></tr>`; }).join('')}
-      <tr class="total"><td colspan="3">合計</td><td>${r2(hrsT)}</td><td>${money(tot)}</td><td></td></tr></table>${LIVE && !rows.length ? `<p class="muted">這個月份沒有申報資料。資料庫裡有申報的月份：${[...new Set(Object.values(db.payroll).map(p => p.ym + '（' + (p.rawStatus || '-') + '）'))].join('、') || '無'}</p>` : ''}`, `<input type="month" value="${S.ym}" onchange="S.ym=this.value;render()">`);
+      <tr class="total"><td colspan="3">合計</td><td>${r2(hrsT)}</td><td>${money(tot)}</td><td></td></tr></table>${LIVE && !rows.length ? `<p class="muted">這個月份還沒有用人單位申報。${(m => m.length ? '已有申報的月份：' + m.join('、') : '')([...new Set(Object.values(db.payroll).map(p => p.ym))].sort().reverse().slice(0, 6))}</p>` : ''}`, `<input type="month" value="${S.ym}" onchange="S.ym=this.value;render()">`);
   }
   if (S.tab === 'anom') h += anomalyPanel(an, '全校出勤異常');
   if (LIVE && S.tab === 'settings') { h += liveSettingsView(); }
@@ -4130,6 +4131,7 @@ const SB = {
 const MODE_KEY = 'ws_mode';
 let LIVE = false;
 LIVE = !!SB.url;   // 只使用正式資料庫（示範模式已關閉）
+MENU_FIX();
 const L = { session: null, profile: null, missing: new Set(), loading: false, jobs: [], profiles: [], exceptions: [], rules: [], market: [], quotas: [] };
 
 // ---------- 連線 ----------
@@ -4538,7 +4540,7 @@ function liveSettingsView() {
     <label>每週上限（小時）<input type="number" name="week" step="0.5" required style="width:100px"></label><label>每月上限（小時）<input type="number" name="month" step="0.5" required style="width:100px"></label>
     <label>工讀類型（逗號分隔）<input name="types" placeholder="工讀助學金, 臨時工" size="18"></label><label>禁止重疊聘任<select name="overlap"><option value="1">是</option><option value="0">否</option></select></label><button>新增規則</button></form>`);
   h += panel('QR 打卡校內網段', `<p class="muted" style="margin-top:-6px">輸入校方核准的對外 IPv4／IPv6 網段（CIDR，例如 120.107.0.0/16），多個用空白或逗號分隔。資料庫打卡時會比對學生手機的來源 IP。</p>
-    <form class="row" onsubmit="return A.saveNetworks(event)"><label>單位<select name="unit">${db.units.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label><label>網段<input name="nets" size="32" placeholder="120.107.0.0/16"></label><button>儲存網段</button></form>`);
+    <form class="row" onsubmit="return A.saveNetworks(event)"><label>單位<select name="unit">${db.units.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label><label style="flex:1 1 220px;min-width:0">網段<input name="nets" style="width:100%;min-width:0" placeholder="120.107.0.0/16"></label><button>儲存網段</button></form>`);
   h += `<div class="split even">` + panel('新增／修改學生主檔', `<form class="stack" onsubmit="return A.saveStudent(event)"><label>學號<input name="sid" required list="stuList" oninput="A.fillStu(this)" placeholder="輸入已存在的學號會自動帶入資料"></label><label>姓名<input name="name" required></label><label>系所<input name="dept" required></label><label>手機（選填）<input name="phone"></label><label>學籍狀態<select name="enr"><option>在學</option><option>休學</option><option>畢業</option></select></label><button>儲存學生</button></form><p class="muted">學生登入帳號（學號＋密碼）由系統管理者建立。</p><h3 style="margin-top:22px;font-size:16px">綁定學生登入帳號</h3><form class="stack" onsubmit="return A.linkAuth(event)"><label>學號<input name="sid" required list="stuList" placeholder="例如 9904311846"></label><datalist id="stuList">${db.students.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</datalist><label>使用者 UID<input name="uid" required pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" placeholder="系統管理者提供的使用者 UID"></label><button>綁定帳號</button></form><p class="muted">綁定後學生即可用學號＋密碼登入。</p>`)
     + panel('新增／修改用人單位', `<form class="stack" onsubmit="return A.saveUnit(event)"><label>單位（修改時選擇）<select name="id"><option value="">＋ 新增單位</option>${db.units.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label><label>單位名稱<input name="name" required></label><label>主管<input name="sup" required></label><button>儲存單位</button></form>`) + `</div>`;
   return h;
