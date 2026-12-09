@@ -4504,8 +4504,12 @@ function liveSwapView(sid) {
 }
 // 學生：打卡裝置卡片
 function liveDeviceCard() {
-  const has = !!deviceToken();
-  return `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap"><div><b>這支手機的打卡綁定</b><div class="muted">${has ? '已輸入綁定碼，可以用這支手機掃碼打卡。' : '還沒輸入綁定碼。請向學務處取得「打卡裝置綁定碼」，每支手機只需輸入一次。'}</div></div>
+  const has = !!deviceToken(), srv = L.devKnown ? (L.devices || {})[S.id] : undefined, srvOn = L.devKnown && S.id in (L.devices || {});
+  const srvTxt = !L.devKnown ? '' : srvOn ? `學務處紀錄：已發出綁定碼${srv ? '（' + ymd(new Date(srv)).slice(5).replace('-', '/') + '）' : ''}。` : '學務處紀錄：尚未發出綁定碼。';
+  const msg = has ? '這支手機已輸入綁定碼，可以掃碼打卡。' + (srvOn ? '' : '但學務處目前沒有你的綁定紀錄，打卡可能會失敗，請洽學務處。')
+    : srvOn ? '學務處已經幫你發過綁定碼，但<b>這支手機（這個瀏覽器）裡沒有</b>。綁定碼只存在當初輸入的那個瀏覽器；換手機、換瀏覽器、用 LINE 內建瀏覽器或清除瀏覽資料都會不見。請輸入當初拿到的綁定碼；找不到的話，請學務處重新產生一組（舊的會失效）。'
+    : '還沒輸入綁定碼。請向學務處取得「打卡裝置綁定碼」，每支手機只需輸入一次。';
+  return `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap"><div style="flex:1 1 260px"><b>這支手機的打卡綁定</b> ${has ? tag('這支手機已綁定', 'ok') : tag('這支手機未綁定', 'warn')}<div class="muted" style="margin-top:6px">${msg}</div>${srvTxt ? `<div class="muted" style="font-size:13px;margin-top:4px">${srvTxt}</div>` : ''}</div>
     <button class="${has ? 'ghost' : ''}" onclick="A.setDevice()">${has ? '重新輸入綁定碼' : '輸入綁定碼'}</button></div>`;
 }
 // 主管／學務處：職缺與申請審核
