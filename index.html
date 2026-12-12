@@ -353,6 +353,13 @@ footer{max-width:1200px;margin:0 auto;padding:40px 40px 50px;display:flex;justif
 footer .mega{font-size:clamp(36px,6vw,88px);font-weight:800;letter-spacing:-.06em;line-height:.85;color:#c9cfdd}
 footer .muted{max-width:300px}
 @media(max-width:860px){header,main,footer{padding-left:18px;padding-right:18px}.login-wrap{grid-template-columns:1fr}.feat{grid-template-columns:1fr}.big{font-size:52px}.card{padding:22px}}
+.need{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0;background:#fff}
+.dchip{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;padding:5px 12px;margin:0 6px 6px 0;font-size:14px;cursor:pointer;background:#fff;color:var(--ink)}.dchip input{display:none}.dchip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.autosum{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}.autosum div{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.autosum small{display:block;color:var(--mute);font-size:12px}.autosum b{font-size:20px}
+.autotbl{width:100%;min-width:520px}.autotbl td{vertical-align:top}.autotbl tr.gap td{background:#fff8e6}.autotbl select{margin-top:6px;max-width:180px}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--ink);color:#fff;border-radius:999px;padding:3px 10px;margin:2px 4px 2px 0;font-size:13px}.chip.ghost{background:#e9ecf2;color:var(--ink)}.chip button{width:auto;background:transparent;border:0;color:inherit;padding:0 2px;font-size:15px;line-height:1;cursor:pointer;margin:0}
+.fair{display:grid;grid-template-columns:110px 1fr 60px;gap:10px;align-items:center;margin:6px 0;font-size:14px}.fair i{display:block;height:10px;background:#eef0f5;border-radius:99px;overflow:hidden}.fair i b{display:block;height:100%;background:var(--ink)}.fair em{font-style:normal;text-align:right;color:var(--mute)}
+.autores{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:12px 0;background:#f6fbf7}
 </style>
 </head>
 <body>
@@ -3020,17 +3027,18 @@ A.tab = t => { S.tab = t; S.menu = false; render(); };
 const MENU_FIX = () => { if (!LIVE) return; const a = MENU.admin.find(x => x[0] === 'apps'); if (a) a[1] = '職缺與申請'; if (!MENU.unit.some(x => x[0] === 'jobs')) MENU.unit.splice(1, 0, ['jobs', '職缺與申請', ['開放新職缺', '待審申請']]); };
 const MENU = {
   student: [['home', '打卡與排班', ['下一班', '本週行程', '掃碼打卡', '近期排班']], ['swap', '換班市集', ['可以代的班', '我放出的班']], ['pay', '薪水明細', ['每月工讀金', '明細']], ['schedule', '我的課表', []], ['apply', '工讀申請', ['申請表', '申請進度']]],
-  unit: [['qr', '打卡 QR Code', ['今日排班']], ['shifts', '排班', ['排班週曆', '新增單筆排班', '批次排班', '工讀生課表']], ['approve', '出勤核章', ['換班申請', '待核章出勤']], ['stats', '工時統計與異常', ['每位工讀生工時', '配額使用', '出勤異常']]],
+  unit: [['qr', '打卡 QR Code', ['今日排班']], ['shifts', '排班', ['排班週曆', '新增單筆排班', '批次排班', '自動排班', '工讀生課表']], ['approve', '出勤核章', ['換班申請', '待核章出勤']], ['stats', '工時統計與異常', ['每位工讀生工時', '配額使用', '出勤異常']]],
   admin: [['dash', '總覽', ['本月重點', '工讀金支出', '待辦事項']], ['apps', '申請審核與聘任', []], ['staff', '聘任與學生', []], ['units', '單位配額', []], ['report', '薪資申報', ['申報清冊']], ['anom', '異常彙整', []], ['settings', '規則參數', []]],
 };
 // ---------- 點擊水波紋 ----------
 document.addEventListener('pointerdown', e => {
   const el = e.target.closest('button, .mn-main, .mn-chips a, .list.sel .li, .todo > div, .ticks span, .lp-tabs button');
   if (!el || el.classList.contains('tl-dot') || el.disabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const cs = getComputedStyle(el); if (cs.position === 'static') el.style.position = 'relative'; el.style.overflow = 'hidden';
+  const cs = getComputedStyle(el); if (cs.position === 'static') el.style.position = 'relative';
   const r = el.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2.2, rp = document.createElement('span');
   rp.className = 'ripple'; rp.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
-  el.appendChild(rp); setTimeout(() => rp.remove(), 650);
+  const wrap = document.createElement('span'); wrap.style.cssText = 'position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none'; wrap.appendChild(rp);
+  el.appendChild(wrap); setTimeout(() => wrap.remove(), 650);
 });
 // ---------- 打卡結果動畫 ----------
 function feedback(ok, msg) {
@@ -3807,6 +3815,7 @@ function viewUnit() {
       <label>工讀生<select name="appt">${opts}</select></label><div class="row"><label>從<input type="date" name="from" required></label><label>到<input type="date" name="to" required></label></div>
       <label>星期<span class="days">${[1, 2, 3, 4, 5, 6].map(d => `<label><input type="checkbox" name="days[]" value="${d}">${DAYS[d]}</label>`).join('')}</span></label>
       <div class="row"><label>開始<input type="time" name="st" required></label><label>結束<input type="time" name="en" required></label></div><button>批次檢核並新增</button></form>`) + `</div>`;
+    h += autoPanel(uid);
     const cs = aps.map(a => { const sl = (db.apps.find(x => x.sid === a.sid && x.status === '錄取') || {}).slots || [], cr = db.courses.filter(c => c.sid === a.sid);
       return `<div class="li">${person(a.sid)}<div class="lr wrap"><small>可工讀：${slotText(sl)}</small><small>有課：${cr.map(c => `週${DAYS[c.wd]} ${c.st}–${c.en}`).join('、') || '-'}</small></div></div>`; }).join('');
     h += panel('工讀生課表與可工讀時段', `<div class="list">${cs || '<p class="muted">目前沒有聘任中的工讀生</p>'}</div>`);
@@ -4420,8 +4429,12 @@ function startLiveQR() {
 // ---------- 學生打卡（呼叫 Edge Function clock） ----------
 const DEVICE_KEY = 'ws_device_token';
 function deviceToken() { try { return localStorage.getItem(DEVICE_KEY) || ''; } catch (e) { return ''; } }
-A.setDevice = () => { const v = prompt('請輸入學務處提供的「打卡裝置綁定碼」（每支手機只需輸入一次）：', deviceToken()); if (v === null) return;
-  try { localStorage.setItem(DEVICE_KEY, v.trim()); } catch (e) { } flash(v.trim() ? '已儲存這支手機的綁定碼' : '已清除綁定碼', 'ok'); render(); };
+A.setDevice = () => { S.devEdit = true; render(); setTimeout(() => document.getElementById('devInput')?.focus(), 30); };
+A.cancelDevice = () => { S.devEdit = false; render(); };
+A.saveDevice = e => { e.preventDefault(); const v = (document.getElementById('devInput')?.value || '').replace(/\s+/g, '');
+  if (!v) { flash('請貼上學務處提供的綁定碼', 'err'); return render(), false; }
+  let ok = true; try { localStorage.setItem(DEVICE_KEY, v); ok = localStorage.getItem(DEVICE_KEY) === v; } catch (x) { ok = false; }
+  S.devEdit = false; flash(ok ? '已儲存這支手機的綁定碼' : '這個瀏覽器無法儲存資料（可能是無痕模式或 LINE 內建瀏覽器），請改用 Safari 或 Chrome 開啟', ok ? 'ok' : 'err'); render(); return false; };
 async function liveScan(u, qrToken) {
   S.scanning = true; S.scanMsgs = [];
   try { await liveLoad(); } catch (e) { flash(e.message, 'err'); return render(); }
@@ -4510,7 +4523,8 @@ function liveDeviceCard() {
     : srvOn ? '學務處已經幫你發過綁定碼，但<b>這支手機（這個瀏覽器）裡沒有</b>。綁定碼只存在當初輸入的那個瀏覽器；換手機、換瀏覽器、用 LINE 內建瀏覽器或清除瀏覽資料都會不見。請輸入當初拿到的綁定碼；找不到的話，請學務處重新產生一組（舊的會失效）。'
     : '還沒輸入綁定碼。請向學務處取得「打卡裝置綁定碼」，每支手機只需輸入一次。';
   return `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap"><div style="flex:1 1 260px"><b>這支手機的打卡綁定</b> ${has ? tag('這支手機已綁定', 'ok') : tag('這支手機未綁定', 'warn')}<div class="muted" style="margin-top:6px">${msg}</div>${srvTxt ? `<div class="muted" style="font-size:13px;margin-top:4px">${srvTxt}</div>` : ''}</div>
-    <button class="${has ? 'ghost' : ''}" onclick="A.setDevice()">${has ? '重新輸入綁定碼' : '輸入綁定碼'}</button></div>`;
+    ${S.devEdit ? `<form onsubmit="return A.saveDevice(event)" style="flex:1 1 100%;display:flex;gap:8px;flex-wrap:wrap"><input id="devInput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上綁定碼" style="flex:1 1 220px;min-width:0"><button>儲存</button><button type="button" class="ghost" onclick="A.cancelDevice()">取消</button></form>`
+      : `<button class="${has ? 'ghost' : ''}" onclick="A.setDevice()">${has ? '重新輸入綁定碼' : '輸入綁定碼'}</button>`}</div>`;
 }
 // 主管／學務處：職缺與申請審核
 function liveJobsView(role) {
@@ -4732,6 +4746,105 @@ LV.editAppt = id => { const a = apptOf(id), types = ((ruleFor(a.from) || ruleFor
   let type = a.type; if (types.length > 1) { const t = prompt(`工讀類型（可填：${types.join('、')}）：`, a.type); if (t === null) return; type = t.trim(); }
   if (!types.includes(type)) { flash('工讀類型須為：' + types.join('、'), 'err'); return render(); }
   liveDo(() => rpc('campus_edit_job', { p_appointment: id, p_type: type, p_name: name.trim(), p_start: a.from, p_end: a.to }), '已更新聘任名稱與類型'); };
+
+// ============ 自動排班草稿（貪婪法：最難排的時段先排，工時少的人優先） ============
+const AUTO_DEFAULT = () => { const t = ymd(new Date()), mon = addDays(t, 8 - weekday(t)); return { from: mon, to: addDays(mon, 6), needs: [{ days: [1, 2, 3, 4, 5], st: '09:00', en: '12:00', n: 1 }], draft: null, result: null, busy: false }; };
+const autoState = () => (S.auto = S.auto || AUTO_DEFAULT());
+// 把草稿班次暫時放進 db.shifts，沿用 checkShift 的全部規則（課表、跨單位重疊、日週月上限、配額）
+function withDraftShifts(draft, fn) {
+  const saved = db.shifts; let id = -1;
+  db.shifts = [...saved, ...(draft ? draft.slots.flatMap(sl => sl.pick.map(p => ({ id: id--, appt: p.appt, date: sl.date, st: sl.st, en: sl.en, status: '正常', draft: true }))) : [])];
+  try { return fn(); } finally { db.shifts = saved; }
+}
+const reasonOf = m => /衝堂/.test(m) ? '有課' : /重疊/.test(m) ? '已有其他班' : /當日工時/.test(m) ? '超過每日上限' : /當週工時/.test(m) ? '超過每週上限' : /當月工時/.test(m) ? '超過每月上限' : /聘任期間|已結束/.test(m) ? '不在聘期' : /配額/.test(m) ? '單位配額不足' : /學籍/.test(m) ? '非在學' : '其他規則';
+function candidatesFor(sl, uid) { // 回傳 { ok: [appt...], why: {原因: 人數} }，同一位學生只取一份可用的聘任
+  const bySid = new Map(), why = {};
+  for (const a of db.appts.filter(a => a.unit === uid && a.status === '聘任中')) {
+    if (sl.existing.includes(a.sid) || sl.pick.some(p => p.sid === a.sid) || bySid.get(a.sid) === true) continue;
+    const r = checkShift(a, sl.date, sl.st, sl.en);
+    if (!r.E.length) { bySid.set(a.sid, true); why[a.sid] = null; sl._ok = sl._ok || []; sl._ok.push(a); }
+    else if (!bySid.has(a.sid)) { bySid.set(a.sid, r.E.map(reasonOf)[0]); }
+  }
+  const ok = sl._ok || []; delete sl._ok;
+  const reasons = {}; for (const [sid, v] of bySid) if (v !== true) reasons[v] = (reasons[v] || 0) + 1;
+  return { ok, reasons };
+}
+function autoGenerate(uid, cfg) {
+  const now = new Date(), slots = [];
+  for (let d = cfg.from; d <= cfg.to; d = addDays(d, 1)) cfg.needs.forEach((nd, k) => {
+    if (!nd.days.includes(weekday(d)) || !nd.st || !nd.en || nd.en <= nd.st || toDate(d, nd.st) <= now) return;
+    const existing = [...new Set(db.shifts.filter(x => x.status === '正常' && x.date === d && x.st < nd.en && x.en > nd.st && apptOf(x.appt).unit === uid).map(x => apptOf(x.appt).sid))];
+    slots.push({ key: `${d}|${k}`, date: d, st: nd.st, en: nd.en, n: Math.max(1, +nd.n || 1), existing, pick: [], dead: null });
+  });
+  const draft = { uid, slots };
+  const weekOf = (sid, date) => { const w = weekday(date), mon = addDays(date, -(w - 1)); return schedHours(sid, mon, addDays(mon, 6)); };
+  for (let guard = 0; guard < 2000; guard++) {
+    const open = slots.filter(sl => !sl.dead && sl.existing.length + sl.pick.length < sl.n);
+    if (!open.length) break;
+    // 動態挑「目前可排人數最少」的時段（最難排的先排）
+    const scored = withDraftShifts(draft, () => open.map(sl => ({ sl, c: candidatesFor(sl, uid) })));
+    scored.sort((x, y) => x.c.ok.length - y.c.ok.length || x.sl.date.localeCompare(y.sl.date) || x.sl.st.localeCompare(y.sl.st));
+    const { sl, c } = scored[0];
+    if (!c.ok.length) { sl.dead = c.reasons; continue; }
+    // 公平性：該週（含草稿）工時最少的人優先，其次本次草稿分到最少的人
+    const pickA = withDraftShifts(draft, () => c.ok.map(a => ({ a, wk: weekOf(a.sid, sl.date), mine: slots.reduce((t, s) => t + (s.pick.some(p => p.sid === a.sid) ? hrs(s.st, s.en) : 0), 0) }))
+      .sort((x, y) => x.wk - y.wk || x.mine - y.mine || String(x.a.sid).localeCompare(String(y.a.sid)))[0].a);
+    sl.pick.push({ appt: pickA.id, sid: pickA.sid });
+  }
+  return draft;
+}
+// ---- 操作 ----
+A.autoSet = (k, v) => { const a = autoState(); a[k] = v; a.draft = null; };
+A.autoNeed = (i, k, v) => { const nd = autoState().needs[i]; if (k === 'day') { const d = +v; nd.days = nd.days.includes(d) ? nd.days.filter(x => x !== d) : [...nd.days, d].sort(); render(); } else nd[k] = k === 'n' ? Math.max(1, Math.min(10, +v || 1)) : v; autoState().draft = null; };
+A.autoAddNeed = () => { autoState().needs.push({ days: [1, 2, 3, 4, 5], st: '13:00', en: '17:00', n: 1 }); autoState().draft = null; render(); };
+A.autoDelNeed = i => { const a = autoState(); a.needs.splice(i, 1); if (!a.needs.length) a.needs.push(AUTO_DEFAULT().needs[0]); a.draft = null; render(); };
+A.autoRun = () => { const a = autoState();
+  if (!a.from || !a.to || a.to < a.from) { flash('請設定正確的日期範圍', 'err'); return render(); }
+  if ((toDate(a.to, '00:00') - toDate(a.from, '00:00')) / 864e5 > 30) { flash('日期範圍最多 31 天', 'err'); return render(); }
+  if (!a.needs.some(n => n.days.length && n.st && n.en && n.en > n.st)) { flash('請至少設定一個有效的時段需求（結束要晚於開始）', 'err'); return render(); }
+  const t0 = performance.now(); a.draft = autoGenerate(S.id, a); a.ms = Math.max(1, Math.round(performance.now() - t0)); a.result = null; render();
+  setTimeout(() => document.getElementById('autoDraft')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); };
+A.autoDrop = (key, sid) => { const sl = autoState().draft.slots.find(s => s.key === key); sl.pick = sl.pick.filter(p => p.sid !== sid); sl.dead = null; render(); };
+A.autoAdd = (key, apptId) => { if (!apptId) return; const a = apptOf(+apptId), sl = autoState().draft.slots.find(s => s.key === key); sl.pick.push({ appt: a.id, sid: a.sid }); render(); };
+A.autoClear = () => { const a = autoState(); a.draft = null; a.result = null; render(); };
+A.autoApply = async () => { const a = autoState(), list = a.draft.slots.flatMap(sl => sl.pick.map(p => ({ sl, p })));
+  if (!list.length) return; if (!confirm(`確定建立 ${list.length} 個班次？資料庫會再逐一檢核，不符合規則的班次不會建立。`)) return;
+  a.busy = true; render(); const fails = []; let ok = 0;
+  for (const { sl, p } of list) { try { await rpc('campus_add_shifts', { p_appointment: p.appt, p_shifts: [{ shift_date: sl.date, start_time: sl.st + ':00', end_time: sl.en + ':00' }] }); ok++; }
+    catch (e) { fails.push({ date: sl.date, st: sl.st, en: sl.en, sid: p.sid, msg: e.message }); } }
+  a.busy = false; a.draft = null; a.result = { ok, fails }; await liveLoad().catch(() => { });
+  flash(`已建立 ${ok} 個班次${fails.length ? `，${fails.length} 個未建立` : ''}`, fails.length ? 'warn' : 'ok'); render(); };
+// ---- 畫面 ----
+function autoPanel(uid) {
+  const a = autoState(), dchk = (i, d) => `<label class="dchip ${a.needs[i].days.includes(d) ? 'on' : ''}"><input type="checkbox" ${a.needs[i].days.includes(d) ? 'checked' : ''} onchange="A.autoNeed(${i},'day',${d})">${DAYS[d]}</label>`;
+  let h = `<p class="muted" style="margin-top:-4px">填「每週哪些時段需要幾個人」，系統依每位工讀生的課表、已排班次、日／週／月工時上限與單位配額，自動算出排班草稿；確認後再一次建立。</p>
+    <div class="row" style="flex-wrap:wrap"><label>從<input type="date" value="${a.from}" onchange="A.autoSet('from',this.value)"></label><label>到<input type="date" value="${a.to}" onchange="A.autoSet('to',this.value)"></label></div>
+    <div class="needs">${a.needs.map((nd, i) => `<div class="need"><div class="dchips">${[1, 2, 3, 4, 5, 6, 7].map(d => dchk(i, d)).join('')}</div>
+      <div class="row" style="flex-wrap:wrap;align-items:flex-end"><label>開始<input type="time" value="${nd.st}" onchange="A.autoNeed(${i},'st',this.value)"></label><label>結束<input type="time" value="${nd.en}" onchange="A.autoNeed(${i},'en',this.value)"></label>
+      <label>需要人數<input type="number" min="1" max="10" value="${nd.n}" style="width:90px" onchange="A.autoNeed(${i},'n',this.value)"></label><button type="button" class="ghost" onclick="A.autoDelNeed(${i})">刪除</button></div></div>`).join('')}</div>
+    <div class="toolbar"><button type="button" class="ghost" onclick="A.autoAddNeed()">＋ 新增時段需求</button><button type="button" onclick="A.autoRun()">產生排班草稿</button></div>`;
+  if (a.result) h += `<div class="autores"><b>建立結果：</b>成功 ${a.result.ok} 個${a.result.fails.length ? `，未建立 ${a.result.fails.length} 個` : ''}${a.result.fails.map(f => `<div class="muted">・${f.date} ${f.st}–${f.en} ${esc(stu(f.sid).name)}：${esc(f.msg)}</div>`).join('')}</div>`;
+  h = panel('自動排班草稿', h);
+  if (!a.draft) return h;
+  const d = a.draft, need = d.slots.reduce((t, s) => t + Math.max(0, s.n - s.existing.length), 0), got = d.slots.reduce((t, s) => t + s.pick.length, 0);
+  const hours = d.slots.reduce((t, s) => t + s.pick.length * hrs(s.st, s.en), 0);
+  const per = {}; d.slots.forEach(s => s.pick.forEach(p => per[p.sid] = (per[p.sid] || 0) + hrs(s.st, s.en)));
+  const people = db.appts.filter(x => x.unit === uid && x.status === '聘任中').map(x => x.sid).filter((v, i, arr) => arr.indexOf(v) === i);
+  const maxH = Math.max(1, ...Object.values(per));
+  const q = unitOf(uid).quota, usedAfter = withDraftShifts(d, () => unitHours(uid));
+  const rows = d.slots.map(sl => {
+    const full = sl.existing.length + sl.pick.length >= sl.n, opts = full ? [] : withDraftShifts(d, () => candidatesFor({ ...sl, pick: [...sl.pick] }, uid).ok);
+    const reasons = sl.dead ? Object.entries(sl.dead).map(([k, v]) => `${v} 人${k}`).join('、') : '';
+    return `<tr class="${full ? '' : 'gap'}"><td>${sl.date.slice(5).replace('-', '/')}（${DAYS[weekday(sl.date)]}）</td><td>${sl.st}–${sl.en}</td>
+      <td>${sl.existing.map(s => `<span class="chip ghost" title="已排好的班">${esc(stu(s).name)}</span>`).join('')}${sl.pick.map(p => `<span class="chip">${esc(stu(p.sid).name)}<button type="button" aria-label="移除" onclick="A.autoDrop('${sl.key}','${esc(p.sid)}')">×</button></span>`).join('')}</td>
+      <td>${full ? tag('已排滿', 'ok') : `${tag(`缺 ${sl.n - sl.existing.length - sl.pick.length} 人`, 'warn')}${reasons ? `<br><small class="muted">${esc(reasons)}</small>` : ''}${opts.length ? `<br><select onchange="A.autoAdd('${sl.key}',this.value)"><option value="">＋ 手動加入…</option>${opts.map(o => `<option value="${o.id}">${esc(stu(o.sid).name)}</option>`).join('')}</select>` : ''}`}</td></tr>`; }).join('');
+  return h + `<div id="autoDraft"></div>` + panel(`排班草稿 <small class="muted">${a.from} ～ ${a.to}・運算 ${a.ms} ms</small>`, `
+    <div class="autosum"><div><small>需求人次</small><b>${need}</b></div><div><small>已安排</small><b>${got}</b></div><div><small>仍缺</small><b style="color:${need - got ? '#c0392b' : 'inherit'}">${need - got}</b></div><div><small>草稿工時</small><b>${r1(hours)} h</b></div><div><small>配額</small><b>${q > 0 ? `${r1(usedAfter)} / ${q} h` : '未設定'}</b></div></div>
+    <h4 style="margin:18px 0 8px">每人分配時數（公平性）</h4>${people.map(sid => `<div class="fair"><span>${esc(stu(sid).name)}</span><i><b style="width:${(per[sid] || 0) / maxH * 100}%"></b></i><em>${r1(per[sid] || 0)} h</em></div>`).join('')}
+    <div style="overflow-x:auto;margin-top:16px"><table class="autotbl"><tr><th>日期</th><th>時段</th><th>人員（灰色為已排好的班）</th><th>狀態</th></tr>${rows || '<tr><td colspan="4" class="muted">這段期間沒有符合的未來時段</td></tr>'}</table></div>
+    <div class="toolbar" style="margin-top:14px"><button onclick="A.autoApply()" ${a.busy || !got ? 'disabled' : ''}>${a.busy ? '建立中…' : `套用草稿（建立 ${got} 個班次）`}</button><button class="ghost" onclick="A.autoRun()">重新產生</button><button class="ghost" onclick="A.autoClear()">清除</button></div>
+    <p class="muted">草稿只是建議，按「套用」前都不會寫入資料庫；建立時資料庫會再檢核一次。看不到學生在其他單位的班，少數班次可能會在建立時被擋下。</p>`);
+}
 
 async function boot() {
   readHash();
