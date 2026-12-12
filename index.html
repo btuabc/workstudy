@@ -3170,7 +3170,20 @@ A.navTo = (tab, anchor) => {
     if (tgt) window.scrollTo({ top: tgt.getBoundingClientRect().top + window.scrollY - 90, behavior: 'smooth' }); }, 60);
 };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.menu) A.menu(false); });
-A.toLogin = () => { S.view = 'login'; render(); };
+// 讀回這台瀏覽器記住的登入；成功回傳 true
+async function liveResume() {
+  try {
+    const ss = JSON.parse(localStorage.getItem('ws_live_session') || 'null');
+    if (!(ss && ss.s && ss.p)) return false;
+    L.session = ss.s; L.profile = ss.p;
+    document.getElementById('app').innerHTML = '<p class="muted" style="padding:40px 0">連線資料庫中…</p>';
+    await liveLoad();
+    S.role = ss.p.role; S.id = ss.p.role === 'student' ? ss.p.student_id : ss.p.role === 'unit' ? +ss.p.unit_id : 'admin'; S.name = ss.n || '';
+    S.tab = { student: 'home', unit: 'qr', admin: 'dash' }[S.role]; S.view = null;
+    return true;
+  } catch (e) { liveSignOutLocal(); S.role = null; flash(e.message, 'err'); return false; }
+}
+A.toLogin = async () => { if (LIVE && !S.role && await liveResume()) return render(); S.view = 'login'; render(); };
 A.home = () => { S.view = null; S.menu = false; if (S.role) { S.role = null; try { localStorage.removeItem('ws_session'); } catch (e) { } } render(); };
 A.jump = id => { if (S.role || S.view === 'login') { S.view = null; render(); } setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }), 30); return false; };
 A.logout = () => { if (LIVE) liveLogout(); S.chat = []; S.botOpen = false; S.view = null; S.role = null; S.tab = null; try { localStorage.removeItem('ws_session'); } catch (e) { } render(); };
@@ -4851,16 +4864,8 @@ async function boot() {
   if (LIVE) {
     db = { v: 5, seq: {}, secret: 'live', settings: {}, units: [], students: [], courses: [], apps: [], appts: [], shifts: [], att: [], payroll: {}, swaps: [] };
     fixSettings(); load0Settings();
-    try {
-      const ss = JSON.parse(localStorage.getItem('ws_live_session') || 'null');
-      if (ss && ss.s && ss.p) {
-        L.session = ss.s; L.profile = ss.p;
-        document.getElementById('app').innerHTML = '<p class="muted" style="padding:40px 0">連線資料庫中…</p>';
-        await liveLoad();
-        S.role = ss.p.role; S.id = ss.p.role === 'student' ? ss.p.student_id : ss.p.role === 'unit' ? +ss.p.unit_id : 'admin'; S.name = ss.n || '';
-        S.tab = { student: 'home', unit: 'qr', admin: 'dash' }[S.role];
-      }
-    } catch (e) { liveSignOutLocal(); S.role = null; flash(e.message, 'err'); }
+    // 一般打開網站一律先到首頁；只有掃 QR Code 打卡連結進來時才直接沿用登入
+    if (S.pending) await liveResume();
     if (S.pending && S.role === 'student') runPending(); else { if (S.pending && S.role) S.role = null; render(); }
     return;
   }
