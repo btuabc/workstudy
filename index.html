@@ -2875,7 +2875,9 @@ function checkHire(sid, unit) {
 
 // ============ 薪資 ============
 const pkey = (a, ym) => `${a}|${ym}`;
-const locked = (a, ym) => db.payroll[pkey(a, ym)]?.status === '已申報';
+const filed = st => st === '已申報' || st === '已發放';
+const payTag = st => st === '已申報' ? tag('已申報', 'ok') : st === '已發放' ? tag('已發放', 'ok') : st === '退回' ? tag('已退回', 'bad') : tag(st || '未申報');
+const locked = (a, ym) => filed(db.payroll[pkey(a, ym)]?.status);
 function recalc(apptId, ym) {
   if (locked(apptId, ym)) return;
   const a = apptOf(apptId); let h = 0;
@@ -3584,7 +3586,7 @@ function viewStudent() {
         <div><small>近 6 個月累計</small><b>${money(semester)}</b></div></div></div>`;
     h += chartCard('每月工讀金', '單位：新台幣（元）', barChart(months.map(m => ({ k: m, label: +m.slice(5) + '月', v: sumM(m, 'amount') })), selM, 'A.pickM', v => '$' + v.toLocaleString()), '已核章出勤 × 時薪；當月申報前金額可能變動');
     const ps = mine.filter(p => p.ym === selM);
-    h += panel(`${selM} 明細`, `<table><tr><th>單位</th><th>工作</th><th>時數</th><th>時薪</th><th>金額</th><th>狀態</th></tr>${ps.map(p => { const a = apptOf(p.appt); return `<tr><td>${esc(unitOf(a.unit).name)}</td><td>${esc(a.title)}</td><td>${p.hours}</td><td>${a.wage}</td><td><b>${money(p.amount)}</b></td><td>${p.status === '已申報' ? tag('已申報', 'ok') : tag('未申報')}</td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">這個月沒有紀錄</td></tr>'}</table>`);
+    h += panel(`${selM} 明細`, `<table><tr><th>單位</th><th>工作</th><th>時數</th><th>時薪</th><th>金額</th><th>狀態</th></tr>${ps.map(p => { const a = apptOf(p.appt); return `<tr><td>${esc(unitOf(a.unit).name)}</td><td>${esc(a.title)}</td><td>${p.hours}</td><td>${a.wage}</td><td><b>${money(p.amount)}</b></td><td>${payTag(p.status)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">這個月沒有紀錄</td></tr>'}</table>`);
   }
 
   if (S.tab === 'schedule') {
@@ -3851,7 +3853,7 @@ function viewUnit() {
     h += `<div class="split">` + panel(`${ym2} 每位工讀生工時`, rows.map(r => bar(esc(stu(r.a.sid).name) + ` <small class="muted">${esc(r.a.sid)}・${esc(r.a.title)}</small>`, r1(r.sched), max, ' h', '', `已核章 ${r.paid} h`)).join('') || '<p class="muted">沒有資料</p>',
       `<input type="month" value="${ym2}" onchange="S.ym=this.value;render()">`) +
       panel('配額使用', `${bar('學期配額', r1(used), u.quota || used || 1, ' h', used > u.quota * .9 && u.quota ? 'warn' : '', u.quota ? `/ ${u.quota} h` : '未設定')}<p class="muted">配額由學務處分配，超過後無法再排班。</p>`) + `</div>`;
-    h += panel('薪資明細', `<table><tr><th>學生</th><th>已排</th><th>已核章</th><th>金額</th><th>申報</th></tr>${rows.map(r => `<tr><td>${person(r.a.sid)}</td><td>${r1(r.sched)} h</td><td>${r.paid} h</td><td>${money(r.amt)}${r.est && r.amt ? ' <small class="muted">（預估）</small>' : ''}</td><td>${r.st === '已申報' ? tag('已申報', 'ok') : esc(r.st)}${LIVE && r.paid > 0 && r.st !== '已申報' && r.st !== '已發放' && ym2 < ymd(new Date()).slice(0, 7) ? ` <button onclick="LV.payroll(${r.a.id},'${ym2}','report')">申報</button>` : ''}</td></tr>`).join('')}</table>${LIVE ? '<p class="muted">月份結束後才能申報；申報後該月份的排班與出勤會被鎖定。</p>' : ''}`);
+    h += panel('薪資明細', `<table><tr><th>學生</th><th>已排</th><th>已核章</th><th>金額</th><th>申報</th></tr>${rows.map(r => `<tr><td>${person(r.a.sid)}</td><td>${r1(r.sched)} h</td><td>${r.paid} h</td><td>${money(r.amt)}${r.est && r.amt ? ' <small class="muted">（預估）</small>' : ''}</td><td>${payTag(r.st)}${LIVE && r.paid > 0 && r.st !== '已申報' && r.st !== '已發放' && ym2 < ymd(new Date()).slice(0, 7) ? ` <button onclick="LV.payroll(${r.a.id},'${ym2}','report')">申報</button>` : ''}</td></tr>`).join('')}</table>${LIVE ? '<p class="muted">月份結束後才能申報；申報後該月份的排班與出勤會被鎖定。</p>' : ''}`);
     h += anomalyPanel(an, '出勤異常');
   }
   return h;
@@ -3999,7 +4001,7 @@ function viewAdmin() {
       panel('待辦事項', `<div class="todo">
         <div onclick="A.tab('apps')">${icon('inbox')}<span><b>${pend.length} 件申請待審</b><small>優先身分 ${pend.filter(a => a.priority).length} 件</small></span>${icon('chevR')}</div>
         <div onclick="A.tab('anom')">${icon('alert')}<span><b>${an.length} 筆出勤異常</b><small>曠班 ${an.filter(x => x[0] === '曠班／未打卡').length}・遲到 ${an.filter(x => x[0] === '遲到').length}</small></span>${icon('chevR')}</div>
-        <div onclick="A.tab('report')">${icon('report')}<span><b>${ym} 薪資申報</b><small>${monPay.some(p => p.status === '已申報') ? '已申報' : '尚未申報'}・待核章 ${pendAtt} 筆</small></span>${icon('chevR')}</div></div>`) + `</div>`;
+        <div onclick="A.tab('report')">${icon('report')}<span><b>${ym} 薪資申報</b><small>${monPay.some(p => filed(p.status)) ? (monPay.every(p => p.status === '已發放') ? '已發放' : '已申報') : '尚未申報'}・待核章 ${pendAtt} 筆</small></span>${icon('chevR')}</div></div>`) + `</div>`;
   }
   if (LIVE && S.tab === 'apps') { h += liveJobsView('admin'); }
   else if (S.tab === 'apps') {
@@ -4039,7 +4041,7 @@ function viewAdmin() {
   }
   if (S.tab === 'report') {
     const rows = Object.values(db.payroll).filter(p => p.ym === S.ym).sort((a, b) => apptOf(a.appt).unit - apptOf(b.appt).unit);
-    const tot = rows.reduce((t, p) => t + p.amount, 0), hrsT = rows.reduce((t, p) => t + p.hours, 0), rep = rows.filter(p => p.status === '已申報').length;
+    const tot = rows.reduce((t, p) => t + p.amount, 0), hrsT = rows.reduce((t, p) => t + p.hours, 0), rep = rows.filter(p => filed(p.status)).length;
     h += stats([stat('users', '申報人數', rows.filter(p => p.hours > 0).length), stat('clock', '總工時', r2(hrsT) + '<small> h</small>'), stat('cash', '總金額', money(tot)), stat('check', '申報狀態', rep ? '已申報' : '未申報', `${rep} / ${rows.length} 筆`, rep ? 'ok' : 'warn')]);
     h += panel(`${S.ym} 薪資申報清冊`, `<div class="toolbar">${LIVE ? '<span class="muted">申報由用人單位主管送出；學務處可退回或標記發放。</span>' : '<button onclick="A.report()">申報本月（鎖定出勤）</button><button class="bad" onclick="A.unlock()">退回申報</button>'}<span style="flex:1"></span><button class="ghost" onclick="A.csv('claim')">匯出申報 Excel</button><button class="ghost" onclick="A.csv('insure')">匯出加保資料 Excel</button></div>
       <table><tr><th>學生</th><th>單位</th><th>類型</th><th>時數</th><th>金額</th><th>狀態</th></tr>${rows.map(p => { const a = apptOf(p.appt); return `<tr><td>${person(a.sid)}</td><td>${esc(unitOf(a.unit).name)}</td><td>${esc(a.type)}</td><td>${p.hours}</td><td><b>${money(p.amount)}</b></td><td>${p.status === '已申報' ? tag('已申報', 'ok') : tag(p.status || '未申報')}${LIVE && p.status === '已申報' ? ` <button class="ghost" onclick="LV.payroll(${p.appt},'${p.ym}','return')">退回</button> <button onclick="LV.payroll(${p.appt},'${p.ym}','pay')">標記發放</button>` : ''}</td></tr>`; }).join('')}
@@ -4549,7 +4551,7 @@ function liveJobsView(role) {
   h += panel('開放新職缺', `<form class="row" onsubmit="return A.openJob(event)">${role === 'admin' ? `<label>單位<select name="unit">${db.units.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>` : ''}
     <label>工讀類型<select name="type">${((ruleFor(today) || {}).allowed_job_types || ['工讀助學金', '臨時工']).map(t => `<option>${esc(t)}</option>`).join('')}</select></label>
     <label>職缺名稱<input name="name" required placeholder="例如：圖書館流通櫃台" size="16"></label><label>聘期起<input type="date" name="from" value="${today}" required></label><label>聘期迄<input type="date" name="to" value="${addDays(today, 120)}" required></label><button>開放招募</button></form>`);
-  if (jobs.length) h += panel('招募中的職缺', `<table><tr><th>職缺</th><th>單位</th><th>類型</th><th>聘期</th><th>申請人數</th><th></th></tr>${jobs.map(j => `<tr><td><b>${esc(j.name)}</b></td><td>${esc(unitOf(j.unit).name)}</td><td>${esc(j.type)}</td><td><small>${j.from} ~ ${j.to}</small></td><td>${db.apps.filter(a => a.job === j.id && a.status === '待審').length} 待審</td><td><button class="ghost" onclick="LV.closeJob(${j.id})">關閉招募</button></td></tr>`).join('')}</table>`);
+  if (jobs.length) h += panel('招募中的職缺', `<table><tr><th>職缺</th><th>單位</th><th>類型</th><th>聘期</th><th>申請人數</th><th></th></tr>${jobs.map(j => `<tr><td><b>${esc(j.name)}</b></td><td>${esc(unitOf(j.unit).name)}</td><td>${esc(j.type)}</td><td><small>${j.from} ~ ${j.to}</small></td><td>${db.apps.filter(a => a.job === j.id && a.status === '待審').length} 待審</td><td class="act"><button class="ghost" onclick="LV.editJob(${j.id})">修改</button><button class="ghost" onclick="LV.closeJob(${j.id})">關閉招募</button></td></tr>`).join('')}</table>`);
   if (!pend.some(x => x.id === S.sel)) S.sel = pend[0] && pend[0].id;
   const a = pend.find(x => x.id === S.sel);
   h += `<div class="md">` + panel('待審申請', `<p class="muted" style="margin-top:-8px">依優先身分 → 學業平均 → 申請日排序</p><div class="list sel">${pend.map(x => { const bad = eligibility(x);
@@ -4759,6 +4761,19 @@ LV.editAppt = id => { const a = apptOf(id), types = ((ruleFor(a.from) || ruleFor
   let type = a.type; if (types.length > 1) { const t = prompt(`工讀類型（可填：${types.join('、')}）：`, a.type); if (t === null) return; type = t.trim(); }
   if (!types.includes(type)) { flash('工讀類型須為：' + types.join('、'), 'err'); return render(); }
   liveDo(() => rpc('campus_edit_job', { p_appointment: id, p_type: type, p_name: name.trim(), p_start: a.from, p_end: a.to }), '已更新聘任名稱與類型'); };
+
+// 招募中職缺：可修改名稱、類型與聘期（資料庫只允許招募中的職缺改日期）
+LV.editJob = id => { const j = (L.jobs || []).find(x => x.id === id) || apptOf(id); if (!j) return;
+  const from0 = j.from, to0 = j.to, types = ((ruleFor(from0) || ruleFor(ymd(new Date())) || {}).allowed_job_types) || ['工讀助學金'];
+  const name = prompt('職缺名稱：', j.name || j.title || ''); if (name === null) return; if (!name.trim()) { flash('職缺名稱不可空白', 'err'); return render(); }
+  let type = j.type; if (types.length > 1) { const t = prompt(`工讀類型（可填：${types.join('、')}）：`, j.type); if (t === null) return; type = t.trim(); }
+  if (!types.includes(type)) { flash('工讀類型須為：' + types.join('、'), 'err'); return render(); }
+  const from = prompt('聘期開始（YYYY-MM-DD）：', from0); if (from === null) return;
+  const to = prompt('聘期結束（YYYY-MM-DD）：', to0); if (to === null) return;
+  const ok = d => /^\d{4}-\d{2}-\d{2}$/.test(d.trim()) && !isNaN(new Date(d.trim()));
+  if (!ok(from) || !ok(to)) { flash('日期格式請用 YYYY-MM-DD，例如 2026-12-13', 'err'); return render(); }
+  if (to.trim() < from.trim()) { flash('聘期結束不可早於開始', 'err'); return render(); }
+  liveDo(() => rpc('campus_edit_job', { p_appointment: id, p_type: type, p_name: name.trim(), p_start: from.trim(), p_end: to.trim() }), '已更新職缺'); };
 
 // ============ 自動排班草稿（貪婪法：最難排的時段先排，工時少的人優先） ============
 const AUTO_DEFAULT = () => { const t = ymd(new Date()), mon = addDays(t, 8 - weekday(t)); return { from: mon, to: addDays(mon, 6), needs: [{ days: [1, 2, 3, 4, 5], st: '09:00', en: '12:00', n: 1 }], draft: null, result: null, busy: false }; };
