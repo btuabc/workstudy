@@ -4166,15 +4166,33 @@ function apiMessage(data, status) {
   if (status === 403) return m && /[一-鿿]/.test(m) ? m : '沒有權限執行這個動作';
   return m && /[一-鿿]/.test(m) ? m : (m ? `資料庫回應：${m}` : `連線失敗（HTTP ${status}）`);
 }
-async function refreshIfNeeded() {
-  const s = L.session; if (!s || !s.refresh_token) return;
-  if (s.expires_at && s.expires_at * 1000 - Date.now() > 60e3) return;
-  const r = await fetch(`${SB.url}/auth/v1/token?grant_type=refresh_token`, { method: 'POST', headers: { apikey: SB.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: s.refresh_token }) });
-  if (!r.ok) { liveSignOutLocal(); throw new ApiError('登入已過期，請重新登入', 401); }
-  const d = await r.json(); L.session = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (d.expires_in || 3600) };
-  saveLiveSession();
+// 登入憑證更新：同一個瀏覽器的多個分頁共用同一份登入時，避免同時拿舊的 refresh token 去換（會被 Supabase 判定重複使用而整組作廢）
+let _refreshing = null, _badToken = null;
+const _fresh = s => !!(s && s.access_token && s.access_token !== _badToken && (s.expires_at == null || s.expires_at * 1000 - Date.now() > 60e3));
+function _adoptStored() {
+  try {
+    const ss = JSON.parse(localStorage.getItem('ws_live_session') || 'null');
+    if (!ss || !ss.s || !ss.p || !L.profile || ss.p.user_id !== L.profile.user_id) return;
+    if (_badToken && ss.s.access_token === _badToken) return;
+    if ((ss.s.expires_at || 0) > ((L.session && L.session.expires_at) || 0)) L.session = ss.s;
+  } catch (e) { }
 }
-async function api(path, { method = 'GET', body, prefer } = {}) {
+async function _doRefresh() {
+  _adoptStored(); if (_fresh(L.session)) return;
+  const s = L.session; if (!s || !s.refresh_token) return;
+  let r = null; try { r = await fetch(`${SB.url}/auth/v1/token?grant_type=refresh_token`, { method: 'POST', headers: { apikey: SB.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: s.refresh_token }) }); } catch (e) { throw new ApiError('無法連線資料庫，請確認網路', 0); }
+  if (!r.ok) { _adoptStored(); if (_fresh(L.session) && L.session.refresh_token !== s.refresh_token) return; liveSignOutLocal(); throw new ApiError('登入已過期，請重新登入', 401); }
+  const d = await r.json(); L.session = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (d.expires_in || 3600) };
+  _badToken = null; saveLiveSession();
+}
+async function refreshIfNeeded(force = false) {
+  const s = L.session; if (!s || !s.refresh_token) return;
+  if (!force && _fresh(s)) return;
+  if (force && L.session) { _badToken = L.session.access_token; L.session = { ...L.session, expires_at: 0 }; }
+  if (!_refreshing) _refreshing = (navigator.locks && navigator.locks.request ? navigator.locks.request('ws-refresh', _doRefresh) : _doRefresh()).finally(() => { _refreshing = null; });
+  await _refreshing;
+}
+async function api(path, { method = 'GET', body, prefer } = {}, _retried = false) {
   await refreshIfNeeded();
   const headers = { apikey: SB.key, Accept: 'application/json' };
   if (L.session) headers.Authorization = 'Bearer ' + L.session.access_token;
@@ -4184,6 +4202,7 @@ async function api(path, { method = 'GET', body, prefer } = {}) {
   try { r = await fetch(SB.url + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }); }
   catch (e) { throw new ApiError('無法連線資料庫，請確認網路', 0); }
   const text = await r.text(); let data = null; try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
+  if (r.status === 401 && !_retried && L.session && L.session.refresh_token) { await refreshIfNeeded(true); return api(path, { method, body, prefer }, true); }
   if (!r.ok) throw new ApiError(apiMessage(data, r.status), r.status, data && data.code);
   return data;
 }
@@ -4560,7 +4579,7 @@ function liveJobsView(role) {
     h += `<div class="card panel detail"><div class="ph"><div class="person lg">${avatar(a.sid, st.name)}<div><b>${esc(st.name)}</b><small>${st.id}・${esc(st.dept)}・${a.applied || ''} 申請</small></div></div><div>${a.priority ? tag('優先：' + a.priority, 'ok') : ''} ${bad.length ? tag('不符資格：' + bad.join('、'), 'bad') : tag('資格符合', 'info')}</div></div>
       <div class="kv"><div><span>申請職缺</span>${esc(a.jobName)}（${esc(unitOf(a.unit).name)}）</div><div><span>學業平均</span>${a.gpa}</div><div><span>志願</span>${a.prefs.map((u, k) => `${k + 1}. ${esc(unitOf(u).name)}`).join('　') || '-'}</div><div><span>證明文件</span>${proofLinks(a.files, a.priority ? tag('未附證明', 'warn') : '-')}</div>
         <div><span>可工讀時段</span>${slotText(a.slots)}</div><div><span>專長</span>${a.skills.map(x => tag(x)).join(' ') || '-'}</div><div style="grid-column:1/-1"><span>自我介紹</span>${esc(a.intro) || '-'}</div></div>
-      <div class="act"><button onclick="LV.review(${a.job},'${esc(a.sid)}',true)">錄取</button><button class="bad" onclick="LV.review(${a.job},'${esc(a.sid)}',false)">未錄取</button></div><p class="muted">錄取時，資料庫會在同一個交易中更新申請與聘任。</p></div>`; }
+      <div class="act"><button onclick="LV.review(${a.job},'${esc(a.sid)}',true)">錄取</button><button class="bad" onclick="LV.review(${a.job},'${esc(a.sid)}',false)">未錄取</button></div></div>`; }
   h += `</div>`;
   return h;
 }
