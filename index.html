@@ -3185,7 +3185,7 @@ async function liveResume() {
     return true;
   } catch (e) { liveSignOutLocal(); S.role = null; flash(e.message, 'err'); return false; }
 }
-A.toLogin = async () => { if (LIVE && !S.role && await liveResume()) return render(); S.view = 'login'; render(); };
+A.toLogin = () => { S.view = 'login'; render(); };
 A.home = () => { S.view = null; S.menu = false; if (S.role) { S.role = null; try { localStorage.removeItem('ws_session'); } catch (e) { } } render(); };
 A.jump = id => { if (S.role || S.view === 'login') { S.view = null; render(); } setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }), 30); return false; };
 A.logout = () => { if (LIVE) liveLogout(); S.chat = []; S.botOpen = false; S.view = null; S.role = null; S.tab = null; try { localStorage.removeItem('ws_session'); } catch (e) { } render(); };
@@ -3195,6 +3195,14 @@ A.reset = async () => {
   flash('已重設示範資料'); render();
 };
 A.eye = btn => { const i = btn.previousElementSibling, show = i.type === 'password'; i.type = show ? 'text' : 'password'; btn.textContent = show ? '隱藏' : '顯示'; btn.setAttribute('aria-label', show ? '隱藏密碼' : '顯示密碼'); };
+// 展示用快速登入按鈕（報告後可把 DEMO_ACC 改成 null 關閉）
+const DEMO_ACC = [
+  { label: '學務處', role: 'admin', id: '123admin@gmail.com', pw: '123admin' },
+  { label: '用人單位（圖書館）', role: 'unit', id: '123unit@gmail.com', pw: '123unit' },
+  { label: '學生（黃子恩）', role: 'student', id: '9904311846', pw: 'abc123' }
+];
+A.demoLogin = i => { const a = DEMO_ACC && DEMO_ACC[i]; const f = document.getElementById('loginForm'); if (!a || !f) return; f.role.value = a.role; f.id.value = a.id; f.pw.value = a.pw; f.requestSubmit ? f.requestSubmit() : f.querySelector('button:not(.eye)').click(); };
+A.demoGo = i => { S.view = 'login'; render(); setTimeout(() => A.demoLogin(i), 0); };
 A.quick = (r, i) => { const f = document.getElementById('loginForm'); f.role.value = r; f.id.value = i; f.pw.value = 'demo1234'; };
 A.login = e => {
   if (LIVE) { const f = fd(e); const btn = e.target.querySelector('button:not(.eye)'); if (btn) { btn.disabled = true; btn.textContent = '登入中…'; }
@@ -3414,6 +3422,7 @@ function viewLogin() {
     <div class="feat"><div><span>01</span>動態 QR 打卡</div><div><span>02</span>自動排班檢核</div><div><span>03</span>一鍵薪資申報</div></div></section>
   <div class="card login-card">${S.pending ? '<div class="flash ok">已掃描單位 QR Code，請用學生帳號登入，登入後自動打卡</div>' : ''}
 <h2>登入</h2>
+  ${DEMO_ACC ? `<div class="quick" style="margin-bottom:16px">${DEMO_ACC.map((a, i) => `<button type="button" class="ghost" onclick="A.demoLogin(${i})">${esc(a.label)}</button>`).join('')}</div>` : ''}
   <form id="loginForm" onsubmit="return A.login(event)">
     <p><label>身分<select name="role"><option value="student">學生（學號）</option><option value="unit">用人單位（${LIVE ? 'Email' : '單位帳號'}）</option><option value="admin">學務處（${LIVE ? 'Email' : '管理員帳號'}）</option></select></label></p>
     <p><label>帳號<input name="id" required></label></p>
@@ -3913,7 +3922,9 @@ A.approveAll = () => {
   flash(`已批次核章 ${n} 筆`); go();
 };
 function anomalyPanel(an, title) {
-  const types = ['曠班／未打卡', '漏打下班卡', '遲到', '逾 3 天未核章'], tone = { '曠班／未打卡': 'bad', '漏打下班卡': 'warn', '遲到': 'warn', '逾 3 天未核章': 'info' };
+  const base = LIVE ? ['曠班／未打卡', '漏打下班卡', '遲到', '未核章／退件'] : ['曠班／未打卡', '漏打下班卡', '遲到', '逾 3 天未核章'];
+  const types = [...base, ...[...new Set(an.map(x => x[0]))].filter(t => !base.includes(t))];
+  const tone = new Proxy({ '曠班／未打卡': 'bad', '漏打下班卡': 'warn', '遲到': 'warn', '逾 3 天未核章': 'info', '未核章／退件': 'info' }, { get: (o, k) => o[k] || 'info' });
   const chips = `<div class="chips-row">${types.map(t => `<span class="tag ${tone[t]}">${t} ${an.filter(x => x[0] === t).length}</span>`).join('')}</div>`;
   return panel(title, chips + `<table><tr><th>學生</th><th>類型</th><th>單位</th><th>日期</th><th>班別</th></tr>${an.map(([t, , X]) => `<tr><td>${person(X.sid, X.sid)}</td><td>${tag(t, tone[t])}</td><td>${esc(unitOf(X.unit).name)}</td><td>${X.date}</td><td>${X.time}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">沒有異常</td></tr>'}</table>`);
 }
@@ -4114,6 +4125,12 @@ A.csv = kind => {
   document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
+// 展示用書籤登入：網址 #login=… 帶著帳號（只存在使用者自己的書籤，不在程式裡），讀完立刻從網址移除
+function readLoginHash() {
+  const m = location.hash.match(/^#login=([A-Za-z0-9+/=_-]+)/); if (!m) return null;
+  history.replaceState(null, '', location.pathname + location.search);
+  try { const a = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); return a && a.role && a.id && a.pw ? a : null; } catch (e) { return null; }
+}
 function readHash() {
   const m = location.hash.match(/scan=(\d+)&t=([^&]+)/i);
   if (m) { S.pending = { u: +m[1], t: decodeURIComponent(m[2]), at: Date.now() }; history.replaceState(null, '', location.pathname + location.search); }
@@ -4349,7 +4366,8 @@ function liveAnomalies(unit = null) {
   return L.exceptions.map(x => { const a = apptOf(+x.appointment_id), s = shiftOf(+x.shift_id); if (!a || !s) return null;
     if (unit && a.unit !== unit) return null;
     const who = `${stu(a.sid).name}（${unitOf(a.unit).name}）${s.date} ${s.st}–${s.en}`;
-    return [x.exception_type, who, { sid: a.sid, unit: a.unit, date: s.date, time: `${s.st}–${s.en}` }]; }).filter(Boolean);
+    const T = { '缺勤或未打卡': '曠班／未打卡', '缺勤': '曠班／未打卡', '未打卡': '曠班／未打卡', '缺卡': '漏打下班卡', '漏打下班卡': '漏打下班卡', '未核章或退件': '未核章／退件' }[x.exception_type] || x.exception_type;
+    return [T, who, { sid: a.sid, unit: a.unit, date: s.date, time: `${s.st}–${s.en}` }]; }).filter(Boolean);
 }
 
 // ---------- 各角色操作（正式模式） ----------
@@ -4899,6 +4917,8 @@ async function boot() {
     db = { v: 5, seq: {}, secret: 'live', settings: {}, units: [], students: [], courses: [], apps: [], appts: [], shifts: [], att: [], payroll: {}, swaps: [] };
     fixSettings(); load0Settings();
     // 一般打開網站一律先到首頁；只有掃 QR Code 打卡連結進來時才直接沿用登入
+    const auto = readLoginHash();
+    if (auto && !S.pending) { S.view = 'login'; render(); const f = document.getElementById('loginForm'); if (f) { f.role.value = auto.role; f.id.value = auto.id; f.pw.value = auto.pw; f.requestSubmit ? f.requestSubmit() : f.querySelector('button:not(.eye)').click(); } return; }
     if (S.pending) await liveResume();
     if (S.pending && S.role === 'student') runPending(); else { if (S.pending && S.role) S.role = null; render(); }
     return;
